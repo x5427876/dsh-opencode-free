@@ -62,6 +62,12 @@ jobs:
           pnpm install --frozen-lockfile > install.log 2>&1; echo "install=$?" >> "$GITHUB_OUTPUT"
           pnpm run check > check.log 2>&1; echo "check=$?" >> "$GITHUB_OUTPUT"
           pnpm replay --dsh "$(node -p "require('./package.json').peerDependencies['@deepseek-ai/dsh-llm']")" > replay.log 2>&1; echo "replay=$?" >> "$GITHUB_OUTPUT"
+          # The logs also go into the pull request body, which does not exist if creating it fails.
+          for log in install check replay; do
+            echo "::group::$log.log (last 80 lines)"
+            tail -n 80 "$log.log"
+            echo "::endgroup::"
+          done
           exit 0
 
       - name: Open or update the pull request
