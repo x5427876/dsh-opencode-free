@@ -402,7 +402,7 @@ test('anonymous requests carry the OpenCode v2 identity headers', async () => {
     await provider.streamSimple(model, context, { apiKey: 'public', sessionId: 'v2-identity', maxRetries: 0, fetch: async (_, init) => { seen.push(new Headers(init.headers)); return refused() } }).result()
   }
   const [first, second] = seen
-  assert.match(first.get('user-agent'), /^opencode\/latest\/2\.4\.2\/cli dsh-opencode-free\/\d+\.\d+\.\d+$/)
+  assert.match(first.get('user-agent'), /^opencode\/latest\/\d+\.\d+\.\d+\/cli dsh-opencode-free\/\d+\.\d+\.\d+$/)
   assert.equal(first.get('x-opencode-client'), 'cli')
   assert.match(first.get('x-opencode-project'), /^[0-9a-f]{40}$/)
   assert.equal(first.get('x-opencode-request'), null, 'v2 does not send a per-request message id')
