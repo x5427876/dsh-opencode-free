@@ -4,7 +4,9 @@
 The tool descriptions and parameter schemas declared on anonymous requests, and
 the `<env>` system-prompt block, are copied verbatim from OpenCode
 (https://github.com/anomalyco/opencode), which is distributed under the
-following license.
+following license. The repository's capture baseline
+(`docs/opencode-cli-baseline.json`, not in the npm package) also holds the
+official CLI's tool descriptions and parameter schemas verbatim.
 
 ## OpenCode
 

@@ -1,0 +1,156 @@
+name: Track OpenCode CLI
+
+# Captures each new official OpenCode CLI `latest` on a local server and compares it
+# with the capture baseline (docs/opencode-cli-baseline.json). No request goes to
+# Zen. An unchanged request format opens a pull request that moves the followed
+# version; a changed or incomparable one opens an issue. Pull requests that
+# GITHUB_TOKEN opens do not trigger CI, so check and replay run here. Requires the
+# repository setting "Allow GitHub Actions to create and approve pull requests".
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      rebaseline:
+        description: Record the followed CLI version as the capture baseline
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: opencode-latest
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          # Headless DSH in the offline replay needs Node >= 24.9.
+          node-version: 24.11.0
+      - run: corepack enable
+
+      - name: Capture and compare
+        id: capture
+        env:
+          REBASELINE: ${{ inputs.rebaseline }}
+        run: |
+          set -o pipefail
+          if [ "$REBASELINE" = true ]; then
+            node scripts/opencode-latest.mjs --rebaseline | tee result.txt
+          else
+            node scripts/opencode-latest.mjs --apply --out capture.json | tee result.txt
+          fi
+          read -r kind version model < result.txt
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+
+      - name: Verify
+        if: steps.capture.outputs.kind == 'same' || steps.capture.outputs.kind == 'baseline'
+        id: verify
+        run: |
+          set +e
+          pnpm install --frozen-lockfile > install.log 2>&1; echo "install=$?" >> "$GITHUB_OUTPUT"
+          pnpm run check > check.log 2>&1; echo "check=$?" >> "$GITHUB_OUTPUT"
+          pnpm replay --dsh "$(node -p "require('./package.json').peerDependencies['@deepseek-ai/dsh-llm']")" > replay.log 2>&1; echo "replay=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Open or update the pull request
+        if: steps.capture.outputs.kind == 'same' || steps.capture.outputs.kind == 'baseline'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ steps.capture.outputs.kind }}
+          VERSION: ${{ steps.capture.outputs.version }}
+          INSTALL: ${{ steps.verify.outputs.install }}
+          CHECK: ${{ steps.verify.outputs.check }}
+          REPLAY: ${{ steps.verify.outputs.replay }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$KIND" = same ]; then
+            branch="opencode/latest-$VERSION"
+            title="chore: follow OpenCode CLI $VERSION"
+            intro="官方 OpenCode CLI \`$VERSION\` 的主請求和擷取基準相同。這個 PR 把插件跟隨的 CLI 版本與擷取基準換成 \`$VERSION\`。"
+          else
+            branch="opencode/baseline-$VERSION"
+            title="chore: record the OpenCode CLI $VERSION capture baseline"
+            intro="依手動觸發，重新擷取插件目前跟隨的官方 OpenCode CLI \`$VERSION\`，寫成擷取基準。"
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add -- src/zen-provider.ts scripts/reverify.sh docs/opencode-cli-baseline.json
+          git commit -q -m "$title"
+          git push --force origin "$branch"
+          lamp() { [ "$1" = 0 ] && echo "通過（exit 0）" || echo "失敗（exit $1）"; }
+          {
+            echo "$intro 由 [每日追蹤]($RUN_URL) 產生。"
+            echo
+            echo "| 步驟 | 結果 |"
+            echo "| --- | --- |"
+            echo "| \`pnpm install\` | $(lamp "$INSTALL") |"
+            echo "| \`pnpm run check\` | $(lamp "$CHECK") |"
+            echo "| \`pnpm replay\` | $(lamp "$REPLAY") |"
+            echo
+            echo "指紋相同不代表閘門放行；需要時照 [升版評估]($REPO_URL/blob/main/docs/upgrade-evaluation.md#4-check-the-official-cli-payload) 經授權跑 live replay。合併時在 protocol notes 補一行紀錄。"
+            for log in check replay; do
+              echo
+              echo "<details><summary>$log.log（最後 40 行）</summary>"
+              echo
+              echo '```'
+              tail -n 40 "$log.log"
+              echo '```'
+              echo "</details>"
+            done
+          } > body.md
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$branch" --body-file body.md
+          else
+            gh pr create --base main --head "$branch" --title "$title" --body-file body.md
+          fi
+
+      - name: Open or update the issue
+        if: steps.capture.outputs.kind == 'changed' || steps.capture.outputs.kind == 'rebaseline'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ steps.capture.outputs.kind }}
+          VERSION: ${{ steps.capture.outputs.version }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="OpenCode CLI $VERSION: request format needs review"
+          {
+            if [ "$KIND" = changed ]; then
+              echo "官方 OpenCode CLI \`$VERSION\` 的主請求和擷取基準不同。由 [每日追蹤]($RUN_URL) 產生。"
+            else
+              echo "擷取基準使用的模型已不在官方免費清單上，\`$VERSION\` 改用其他模型擷取，結果不能和基準比對。由 [每日追蹤]($RUN_URL) 產生。"
+            fi
+            echo
+            echo '```'
+            tail -n +2 result.txt
+            echo '```'
+            echo
+            echo "下一步照 [升版評估]($REPO_URL/blob/main/docs/upgrade-evaluation.md#4-check-the-official-cli-payload)：比對下方指紋與 \`docs/opencode-cli-baseline.json\`，再經授權做差分。要改用新模型當基準，手動觸發這個 workflow 並勾選 rebaseline。"
+            echo
+            echo "<details><summary>$VERSION 的指紋</summary>"
+            echo
+            echo '```json'
+            cat capture.json
+            echo '```'
+            echo "</details>"
+          } > body.md
+          number="$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$title" --label needs-triage --body-file body.md
+          fi

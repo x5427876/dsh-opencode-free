@@ -10,6 +10,11 @@ OpenCode CLI 使用的 User-Agent、會話識別碼、專案標記與工具宣�
 本插件送出這些格式的欄位，但不是官方 OpenCode CLI。
 仿照依據是 v2 線（[ADR-0008](docs/adr/0008-opencode-v2-as-payload-reference.md)）。
 
+**擷取基準**：
+某個官方 OpenCode CLI 版本的主請求，去掉會變動的值後得到的指紋。
+比對新版與目前的擷取基準，判斷官方的 CLI 請求格式有沒有異動。指紋相同不代表閘門會放行。
+_Avoid_: payload 快照、官方 payload（未指明版本時）
+
 **非官方匿名存取**：
 在沒有第三方存取保證的情況下，以匿名身份呼叫 Zen keyless 層；HTTP 200
 只表示請求成功，不代表上游授權或承諾支援第三方客戶端。
