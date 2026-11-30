@@ -34,7 +34,10 @@ the pi-ai range and other peers, and the compat run still apply.
 The daily **Track OpenCode CLI** workflow does the same for the official CLI with
 `pnpm opencode:check` ([upgrade evaluation, step 4](upgrade-evaluation.md#4-check-the-official-cli-payload)):
 an unchanged request format opens a pull request that moves `OPENCODE_CLI_VERSION`,
-and a changed one opens an issue.
+and a changed one opens an issue. Merge an unchanged-format pull request without a
+release: it only moves the version in the User-Agent, which the gate does not
+admit on ([protocol notes](protocol-notes.md)), and the next release carries it. A
+CLI change needs its own release only when the plugin's request content changes.
 
 Inspect the target's release notes and exact package manifests, not moving master:
 
