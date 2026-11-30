@@ -24,11 +24,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      # Same setup as CI's replay job: headless DSH needs Node >= 24.9.
+      - uses: pnpm/setup@v1
         with:
-          # Headless DSH in the offline replay needs Node >= 24.9.
-          node-version: 24.11.0
-      - run: corepack enable
+          runtime: node@24.11.0
+          cache: true
+          install: false
 
       - name: Compare npm latest with the pin
         id: latest
