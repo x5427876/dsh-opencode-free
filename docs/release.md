@@ -31,6 +31,11 @@ offline replay. It needs the repository setting "Allow GitHub Actions to create
 and approve pull requests". That pull request is a candidate: the steps below,
 the pi-ai range and other peers, and the compat run still apply.
 
+The daily **Track OpenCode CLI** workflow does the same for the official CLI with
+`pnpm opencode:check` ([upgrade evaluation, step 4](upgrade-evaluation.md#4-check-the-official-cli-payload)):
+an unchanged request format opens a pull request that moves `OPENCODE_CLI_VERSION`,
+and a changed one opens an issue.
+
 Inspect the target's release notes and exact package manifests, not moving master:
 
 ```sh

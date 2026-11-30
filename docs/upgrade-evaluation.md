@@ -81,21 +81,42 @@ gh release view <tag> -R anomalyco/opencode        # read every release since th
 Read the notes for tool renames or additions, system prompt or header changes, and
 provider, endpoint or auth changes.
 
-Then capture what the newest v2 CLI actually sends:
+Then check whether the newest v2 CLI changed what it sends:
 
-1. Downloading a binary needs the user's approval: name the asset, source and size.
-   Download the asset for the host platform, check it against `SHA256SUMS`, and
-   unpack it in its own empty directory.
-2. Override the `opencode` provider's `baseURL` in the isolated config so requests go to
-   a local capture server that records each request's headers and body and answers
-   with a minimal event stream. The override hides the request path, so read the
-   free models' `base_url` from the official model list for the real endpoint. Run
-   `opencode run --standalone --auto -m <provider>/<model> "say hi"` with its own
-   `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `HOME`, and `OPENCODE_DISABLE_AUTOUPDATE=1`.
-   Without `--standalone` the 2.x CLI starts a background service and the run can hang.
-   The first request is the title request and has no tools; the second is the main request.
-3. To read the TLS cipher list, point the provider at `https://127.0.0.1:<port>` with a raw
-   TCP listener and parse the ClientHello.
+```sh
+pnpm opencode:check
+```
+
+It reads npm `latest`, downloads the release asset for the host from GitHub,
+checks it against `SHA256SUMS`, and runs
+`opencode run --standalone --auto -m opencode/<model> "say hi"` with an isolated
+`HOME`, `XDG_*` and `OPENCODE_DISABLE_AUTOUPDATE=1` against a local capture server.
+No request goes to Zen. The main request (the one with tools) is reduced to a
+fingerprint and compared with the capture baseline in
+`docs/opencode-cli-baseline.json`: tool names, descriptions
+and parameter schemas, the `<env>` field labels, header names, the User-Agent form
+and the endpoint. Per-run values (paths, session and trace ids, the year, the CLI
+version) are masked. The model is the baseline's model while the official free list
+still has it, otherwise the first free model by id.
+
+| Output | Meaning |
+|---|---|
+| `none` | npm `latest` is not newer than `OPENCODE_CLI_VERSION`. |
+| `same <version>` | Same fingerprint. `--apply` moves `OPENCODE_CLI_VERSION`, `scripts/reverify.sh` and the baseline to it. |
+| `changed <version>` | One line per difference follows; `--out <file>` writes the new fingerprint. |
+| `rebaseline <version>` | The baseline's model left the free list, so the capture is not comparable. |
+| exit `2`, empty stdout | Not verified: a query, download, checksum, start, timeout or missing main request failed. |
+
+The baseline is captured on `linux-x64`, where the daily **Track OpenCode CLI**
+workflow runs; the official `shell` description names the host OS, so on another
+platform the check exits `2`. The workflow opens a pull request for `same` and an
+issue labelled `needs-triage` for `changed` and `rebaseline`. To record a new
+baseline, run the workflow by hand with `rebaseline` checked (locally:
+`pnpm opencode:check --rebaseline`). It needs the same repository setting as the
+DSH tracker. A matching fingerprint does not prove the gate admits the request.
+
+The check leaves out the TLS cipher list. To read it, point the provider at
+`https://127.0.0.1:<port>` with a raw TCP listener and parse the ClientHello.
 
 Compare with the plugin:
 
