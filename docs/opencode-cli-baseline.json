@@ -1,5 +1,5 @@
 {
-  "cliVersion": "2.4.4",
+  "cliVersion": "2.4.5",
   "platform": "linux-x64",
   "model": "deepseek-v4.1-flash-free",
   "endpoint": {

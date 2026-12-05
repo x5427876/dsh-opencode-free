@@ -124,7 +124,7 @@ export function freeModels(): Model<Api>[] {
 export const PLUGIN_VERSION = "0.7.0";
 
 /** The OpenCode CLI release whose request format anonymous requests follow (ADR 0008). */
-export const OPENCODE_CLI_VERSION = "2.4.4";
+export const OPENCODE_CLI_VERSION = "2.4.5";
 /** The CLI's own form, with the plugin named at the end so upstream can tell the two apart. */
 export const OPENCODE_USER_AGENT = `opencode/latest/${OPENCODE_CLI_VERSION}/cli dsh-opencode-free/${PLUGIN_VERSION}`;
 export const OPENCODE_CLIENT = "cli";
