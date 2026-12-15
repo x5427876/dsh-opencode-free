@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { fetchCompatCatalogue } from './compat-catalogue.mjs'
 import { CompatPreconditionError, runCompat } from './compat-core.mjs'
+import { routeAuthOverlay } from './harness-route-auth.mjs'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const USAGE = 'usage: pnpm compat --dsh <version> [--model <id>] [--tools] [--l0-only] [--keep] [--out <dir>]'
@@ -156,6 +157,8 @@ function createDriver({ dsh, keep }) {
       // One request per run: the title request would double the quota spent.
       '- id: session-title-llm',
       '  disabled: true',
+      // The headless profile has no route authentication; admit the plugin's routes.
+      ...routeAuthOverlay(),
     ]
     // A single-model run: the plugin's probe round only asks models that are switched on.
     if (hidden.length > 0) lines.push('- id: opencode-free', '  config:', `    hiddenModels: ${JSON.stringify(hidden)}`)

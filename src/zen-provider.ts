@@ -121,10 +121,10 @@ export function freeModels(): Model<Api>[] {
  * `zen-provider` does not import `catalog` at runtime (only its type), so
  * reading it the other way round introduces no cycle.
  */
-export const PLUGIN_VERSION = "0.7.0";
+export const PLUGIN_VERSION = "0.8.0";
 
 /** The OpenCode CLI release whose request format anonymous requests follow (ADR 0008). */
-export const OPENCODE_CLI_VERSION = "2.4.6";
+export const OPENCODE_CLI_VERSION = "2.5.1";
 /** The CLI's own form, with the plugin named at the end so upstream can tell the two apart. */
 export const OPENCODE_USER_AGENT = `opencode/latest/${OPENCODE_CLI_VERSION}/cli dsh-opencode-free/${PLUGIN_VERSION}`;
 export const OPENCODE_CLIENT = "cli";

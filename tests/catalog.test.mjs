@@ -395,11 +395,12 @@ test('channelFor agrees with the opencode models pi-ai actually lists', () => {
   const table = new Map(getBuiltinModels('opencode').map((m) => [m.id, m.api]))
   const truth = {
     'big-pickle': 'openai-completions',
-    'beam-free': 'openai-completions',
+    'deepseek-v4.1-flash-free': 'openai-completions',
     'mimo-v2.6-flash-free': 'openai-completions',
-    'nemotron-3-ultra-free': 'openai-completions',
+    'hy4-flash-free': 'openai-completions',
     'nemotron-3.5-lightning-free': 'openai-completions',
     'muse-spark-1.3': 'openai-responses',
+    'subq-savant-1.4-free': 'openai-responses',
   }
   for (const [id, expected] of Object.entries(truth)) {
     assert.equal(table.get(id), expected, `${id} is still in pi-ai's table with that channel`)
