@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { routeAuthOverlay } from './harness-route-auth.mjs'
 import { childEnv } from './replay-env.mjs'
 import { completionsText, responsesText } from './replay-fixtures.mjs'
 import { SCENARIOS } from './replay-scenarios.mjs'
@@ -181,6 +182,8 @@ async function installHost({ dsh }) {
       `        port: ${port}`,
       '- id: session-title-llm',
       '  disabled: true',
+      // The headless profile has no route authentication; admit the plugin's routes.
+      ...routeAuthOverlay(),
     ]
     if (model !== undefined) {
       lines.push('- id: agent-default-model', '  config:', '    provider: opencode-zen-free', `    model: ${JSON.stringify(model)}`)

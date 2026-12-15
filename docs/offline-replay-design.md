@@ -52,7 +52,7 @@ Each scenario is a scripted queue of upstream responses plus assertions.
 | S1 | Plain reply on `openai-completions` and on `openai-responses` | One final event with nonempty text |
 | S2 | Two-turn tool loop (`read`, then `bash`), then a follow-up turn | Tool call/result IDs pair; the second request replays the first turn's history |
 | S3 | Upstream 400 with the generic refusal over the window | Mapped error carries the overflow clause; host detector triggers compaction |
-| S4 | Compaction round trip | A summary request (final user message starts "You are now acting as a compaction engine", `max_tokens` = `headroomTokens`) precedes the main request; the main request replays fewer messages than the history |
+| S4 | Compaction round trip | A summary request (final user message starts "You are performing a CONTEXT CHECKPOINT COMPACTION", `max_tokens` = `headroomTokens`) precedes the main request; the main request replays fewer messages than the history |
 | S5 | 429 then 200; a 429 `FreeUsageLimitError` | Finite backoff, one retry path, no unbounded loop; the unresolved 429 is sent once |
 | S6 | 401 and 403 | Verdict is a refusal, not a crash; no credential in logs |
 | S7 | Stream cut mid-event and idle timeout | Error surfaces; no hang |

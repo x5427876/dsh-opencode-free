@@ -112,7 +112,7 @@ export const SCENARIOS = [
     async run({ host, upstream }) {
       const options = { model: 'replay-free-a', headroomTokens: 1000 }
       await host.prepare({ models: [officialModel('replay-free-a', { context: 40_000, output: 4000 })], ...options })
-      const isCompaction = (record) => lastUserText(record.body).startsWith('You are now acting as a compaction engine')
+      const isCompaction = (record) => lastUserText(record.body).startsWith('You are performing a CONTEXT CHECKPOINT COMPACTION')
       upstream.use((record) => isCompaction(record)
         ? completionsText('CHECKPOINT-SUMMARY-MARKER')
         : completionsTextWithUsage('ok', 33_000))
