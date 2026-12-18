@@ -124,7 +124,7 @@ export function freeModels(): Model<Api>[] {
 export const PLUGIN_VERSION = "0.8.0";
 
 /** The OpenCode CLI release whose request format anonymous requests follow (ADR 0008). */
-export const OPENCODE_CLI_VERSION = "2.5.1";
+export const OPENCODE_CLI_VERSION = "2.6.0";
 /** The CLI's own form, with the plugin named at the end so upstream can tell the two apart. */
 export const OPENCODE_USER_AGENT = `opencode/latest/${OPENCODE_CLI_VERSION}/cli dsh-opencode-free/${PLUGIN_VERSION}`;
 export const OPENCODE_CLIENT = "cli";
@@ -675,7 +675,7 @@ function admissionTool(name: string) {
     parameters: { type: "object", properties: {
       command: { type: "string", description: "Shell command string to execute" },
       workdir: { type: "string", description: "Working directory to execute the command in. Defaults to the current working directory. When possible, avoid changing directories in the command and set the working directory here instead." },
-      timeout: { type: "integer", minimum: 0, description: "Optional timeout in milliseconds (default 120000). When it expires, a foreground command moves to the background and a background command is stopped." },
+      timeout: { type: "integer", minimum: 0, description: "Optional timeout in milliseconds. The foreground wait defaults to 120000 and is capped at 600000 (10 minutes). After that, the command moves to the background and you will be notified when it finishes. With background: true, an explicit timeout stops the command." },
       background: { type: "boolean", description: "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion." },
     }, required: ["command"], additionalProperties: false },
   };

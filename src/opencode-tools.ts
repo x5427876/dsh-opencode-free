@@ -100,7 +100,7 @@ export const OPENCODE_TOOLS: Readonly<Record<string, OpenCodeTool>> = {
         pattern: { type: "string", minLength: 1, description: "Regular expression or literal text to match in file contents." },
         path: { type: "string", description: "File or directory to search. Defaults to the current working directory." },
         include: { type: "string", description: 'Glob pattern to filter files (for example, "*.js" or "*.{ts,tsx}")' },
-        literal: { type: "boolean", description: "Treat `pattern` as exact text instead of a regular expression (default: false)." },
+        literal: { type: "boolean", description: "Treat `pattern` as exact text instead of a regular expression (default: false). When true, alternation (`|`) and other regex operators are matched literally; omit `literal` for regex searches." },
         caseSensitive: { type: "boolean", description: "Use case-sensitive matching (default: true)." },
         limit: { type: "integer", exclusiveMinimum: 0, description: "Maximum number of matching lines to return (default: 100)" },
       },
