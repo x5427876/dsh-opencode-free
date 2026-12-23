@@ -59,8 +59,6 @@ export const FORCED_PROBE_MIN_INTERVAL_MS = 5 * 60_000;
 export const DEFAULT_TIMEOUT_MS = 10_000;
 /** R1: the real answer is ~95KB; 2MB leaves headroom and rejects a runaway. */
 export const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
-/** Re-exported so `catalog.ts` consumers do not need a second import. */
-export { PLUGIN_VERSION } from "./zen-provider.js";
 
 /**
  * Where the catalogue came from, as reported to the panel: `official` once a

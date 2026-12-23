@@ -15,10 +15,9 @@ import {
   truncatedStream,
 } from './helpers/replay-upstream.mjs'
 
-// Offline replay, tier B1: the provider runs against a scripted upstream, so
-// each scenario is repeatable and spends no anonymous quota. See
-// docs/offline-replay-design.md. Host behavior (tool loop through a real DSH,
-// compaction) belongs to tier B2.
+// The provider runs against a scripted upstream, so each scenario is repeatable
+// and spends no anonymous quota. Host behavior (tool loop through a real DSH,
+// compaction) belongs to the headless run, `pnpm replay`.
 
 const APIS = ['openai-completions', 'openai-responses']
 const SESSION = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/

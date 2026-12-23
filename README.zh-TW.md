@@ -180,8 +180,7 @@ pnpm run check  # 本地連結、型別檢查、建置、離線測試與打包
 預設測試使用 fixture 與暫存的 `DSH_HOME`，不連網，也不消耗推理額度。
 實際連線檢查獨立執行，必須取得明確授權：
 
-- `scripts/reverify.sh` 是請求假設已過時的歷史診斷工具，不能用來驗證目前准入或 key。
-  它仍會送出真實請求，僅能從 clone 取得。詳見[使用指南](docs/usage.zh-TW.md#驗證設定的路徑)。
+- 用一則訊息驗證設定的路徑，請見[使用指南](docs/usage.zh-TW.md#驗證設定的路徑)。
 - 真實宿主驗證與退出碼定義，請見[相容性驗證指南](docs/compat-run.md)。
 - 版本歷史與 Agent 安裝流程，請見 [GitHub Releases](https://github.com/x5427876/dsh-opencode-free/releases) 與 [AGENTS.md](AGENTS.md)。
 

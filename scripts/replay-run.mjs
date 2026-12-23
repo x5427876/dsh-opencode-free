@@ -1,4 +1,4 @@
-// Headless replay run (tier B2 of docs/offline-replay-design.md).
+// Headless replay run (docs/adr/0007-offline-replay-in-ci.md).
 //
 //   pnpm replay --dsh <version> [--scenario <id>] [--keep]
 //
@@ -211,15 +211,18 @@ async function installHost({ dsh }) {
       void run.exited.then((code) => (exitCode = code))
       const call = async (path, init) => {
         const response = await fetch(`${base}${path}`, { ...init, signal: AbortSignal.timeout(ROUND_TIMEOUT_MS) })
-        if (!response.ok) throw new Error(`${init?.method ?? 'GET'} ${path} answered HTTP ${response.status}`)
+        if (!response.ok) throw new Error(`${init?.method ?? 'GET'} ${path} answered HTTP ${response.status}: ${(await response.text()).slice(0, 120)}`)
         return await response.json()
       }
       try {
         const deadline = Date.now() + BOOT_TIMEOUT_MS
+        // The last failure names why the route stayed shut (a refused admission, not a slow boot).
+        let lastError
         for (;;) {
           if (exitCode !== undefined) throw new Error(`DSH exited (code ${exitCode}) before the plugin's routes answered: ${run.output().stderr.slice(0, 300)}`)
-          try { await call('/catalog'); break } catch {
-            if (Date.now() > deadline) throw new Error('the plugin catalogue route never answered')
+          try { await call('/catalog'); break } catch (error) {
+            lastError = error
+            if (Date.now() > deadline) throw new Error(`the plugin catalogue route never answered; last attempt: ${lastError?.message ?? lastError}${lastError?.cause?.code ? ` (${lastError.cause.code})` : ''}`)
             await delay(300)
           }
         }

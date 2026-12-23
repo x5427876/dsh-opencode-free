@@ -1,5 +1,5 @@
 // Loopback HTTPS stand-in for the Zen inference endpoint, used by the
-// headless replay run (docs/offline-replay-design.md). It lives in the same
+// headless replay run (docs/adr/0007-offline-replay-in-ci.md). It lives in the same
 // process as the driver, so a scenario installs a handler and reads the
 // recorded requests directly.
 import { execFile } from 'node:child_process'

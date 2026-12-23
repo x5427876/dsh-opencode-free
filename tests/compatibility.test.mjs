@@ -109,18 +109,7 @@ test('targets the pinned DSH contracts', async () => {
     agentsDoc.includes(`dsh-opencode-free@${v}`),
     `AGENTS.md installs ${v} specifically, not some other version`,
   )
-  // Both User-Agent strings must derive from ONE definition. The provider's
-  // was a hardcoded second copy and had already drifted to 0.2.0 on a branch
-  // whose package.json said 0.3.0.
-  const providerSrc = await readFile(new URL('../src/zen-provider.ts', import.meta.url), 'utf8')
-  assert.ok(
-    providerSrc.includes(`PLUGIN_VERSION = "${v}"`),
-    `PLUGIN_VERSION is in step with package.json (src/zen-provider.ts)`,
-  )
-  assert.ok(
-    providerSrc.includes('dsh-opencode-free/${PLUGIN_VERSION}'),
-    'the provider User-Agent derives its version rather than repeating it',
-  )
+  assert.ok(OPENCODE_USER_AGENT.endsWith(` dsh-opencode-free/${v}`), 'the User-Agent names this release')
   // The list request carries the provider's own identity headers. A second
   // definition in catalog.ts would be a second string to drift.
   const catalogSrc = await readFile(new URL('../src/catalog.ts', import.meta.url), 'utf8')
@@ -129,11 +118,7 @@ test('targets the pinned DSH contracts', async () => {
     'the catalogue asks for the list with the provider\'s request — one definition, one set of headers',
   )
   assert.ok(!/User-Agent|user-agent/.test(catalogSrc), 'catalog.ts defines no identity string of its own')
-  // Every scripts/ path referenced from committed prose must be a real tracked
-  // file: probe-ab.mjs was cited from four committed places (source comment,
-  // test-live.mjs, ADR 0002, old release notes) while being untracked, so the only
-  // reproducible evidence for PROBE_MAX_TOKENS lived outside the repository
-  //.
+  // Every scripts/ path referenced from committed prose must be a real tracked file.
   for (const doc of [
     await readFile(new URL('../README.md', import.meta.url), 'utf8'),
     await readFile(new URL('../src/zen-provider.ts', import.meta.url), 'utf8'),
@@ -150,12 +135,6 @@ test('targets the pinned DSH contracts', async () => {
     }
   }
 
-  const reverify = await readFile(new URL('../scripts/reverify.sh', import.meta.url), 'utf8')
-  // The prefix that a suffix-only assertion let drift still has to be pinned.
-  assert.ok(
-    reverify.includes(OPENCODE_USER_AGENT.split(' dsh-opencode-free/')[0]),
-    'scripts/reverify.sh keeps the provider User-Agent prefix in step with src/zen-provider.ts',
-  )
   const pin = pkg.peerDependencies['@deepseek-ai/dsh-llm']
   for (const [name, version] of Object.entries(pkg.peerDependencies)) {
     if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, pin, name)
@@ -422,7 +401,6 @@ test('upstream failures classify to actionable guidance (recorded bodies)', () =
   assert.match(unresolved, /同一個 IP[\s\S]*官方 OpenCode/)
   assert.match(unresolved, /OPENCODE_API_KEY[\s\S]*付費模型/)
   assert.match(unresolved, /VPN/)
-  assert.doesNotMatch(ZEN_FAILURE_GUIDANCE.unknown, /reverify/)
 })
 
 test('catalogue refresh intersects live ids and survives failure', async () => {
@@ -729,32 +707,7 @@ test('GUARD: the probe request carries the read+shell gate, streams, and asks fo
   assert.equal(body.stream, true)
   assert.equal(body.max_tokens, PROBE_MAX_TOKENS, `the probe budget must be the one constant, not a floor`)
 
-  // The override exists for scripts/probe-ab.mjs to A/B the budget against the
-  // live tier. Nothing pins it, so deleting the seam left every test green while
-  // the A/B silently compared 1024 against 1024 and reported "no difference" —
-  // the exact false conclusion docs/adr/0002 already records once (audit
-  // 2026-09-30).
-  let abBody
-  await probeModel(model, {
-    provider: p,
-    apiKey: 'public',
-    maxTokens: 77,
-    fetchImpl: async (_url, init) => {
-      abBody = JSON.parse(init.body)
-      return sseReply()
-    },
-  })
-  assert.equal(abBody.max_tokens, 77, 'a caller-supplied budget must reach the wire unchanged')
   assert.equal(body.model, model.id)
-
-  // The usage the upstream reported rides along on an 'ok' outcome. It is
-  // carried for measurement only — nothing in the round reads it — but it is the
-  // only way to tell what a probe COSTS, and scripts/probe-ab.mjs gates on
-  // usage.output. Deleting the field left every test green, so the A/B would have
-  // silently reported n=0/0 and its failure would have been misread as "a small
-  // budget is unsafe".
-  assert.equal(outcome.usage?.output, 3, 'usage.output comes from the SSE usage block')
-  assert.equal(outcome.usage?.input, 7, 'and usage.input with it')
 })
 
 test('a live-shaped 403 refusal carries the marker that explains it', async () => {

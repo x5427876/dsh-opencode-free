@@ -79,7 +79,7 @@ jobs:
             echo "| \`pnpm run check\` | $(lamp "$CHECK") |"
             echo "| \`pnpm replay --dsh $VERSION\` | $(lamp "$REPLAY") |"
             echo
-            echo "合併前仍要照 [release checklist]($REPO_URL/blob/main/docs/release.md) 讀新版的 manifest（pi-ai 範圍與其他 peer 沒有自動調整），並跑 compat run。"
+            echo "合併前仍要照 [release checklist]($REPO_URL/blob/main/docs/release.md) 讀新版的 manifest（pi-ai、schemastery 範圍已跟 adapter 對齊，其他 peer 沒有自動調整），並跑 compat run。"
             for log in check replay; do
               echo
               echo "<details><summary>$log.log（最後 40 行）</summary>"

@@ -95,7 +95,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          git add -- src/zen-provider.ts scripts/reverify.sh docs/opencode-cli-baseline.json
+          git add -- src/zen-provider.ts docs/opencode-cli-baseline.json
           git commit -q -m "$title"
           git push --force origin "$branch"
           lamp() { [ "$1" = 0 ] && echo "通過（exit 0）" || echo "失敗（exit $1）"; }

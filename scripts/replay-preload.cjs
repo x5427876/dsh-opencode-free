@@ -1,4 +1,4 @@
-// Test-only redirect for the headless replay run (docs/offline-replay-design.md).
+// Test-only redirect for the headless replay run (docs/adr/0007-offline-replay-in-ci.md).
 //
 // Loaded with `node --require` into the DSH child process. Every TLS
 // connection aimed at opencode.ai goes to the loopback fake instead, with the

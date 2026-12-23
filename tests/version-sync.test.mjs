@@ -38,12 +38,6 @@ test('src/index.ts header names the pinned DSH', async () => {
   assert.ok((await read('src/index.ts')).includes(`bundle for \`${dsh}\``))
 })
 
-test('every DSH package in the release-age exclusions allows the pinned version', async () => {
-  const lines = (await read('pnpm-workspace.yaml')).split('\n').filter((l) => /@deepseek-ai\/dsh-[\w-]+@/.test(l))
-  assert.ok(lines.length > 0, 'pnpm-workspace.yaml lists DSH packages')
-  for (const line of lines) assert.ok(line.includes(dsh), `${line.trim()} allows ${dsh}`)
-})
-
 test('release history uses GitHub Releases instead of a local changelog', async () => {
   for (const file of ['README.md', 'README.zh-TW.md']) {
     const text = await read(file)

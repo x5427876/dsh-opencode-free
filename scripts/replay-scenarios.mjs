@@ -110,8 +110,13 @@ export const SCENARIOS = [
     id: 'R5',
     title: 'compaction replaces old turns with the summary (S4)',
     async run({ host, upstream }) {
+      // DSH compacts when the reported input usage of the last turn passes
+      // min(0.8 * window, window - reserved output - headroomTokens). Its default
+      // headroom of 65536 leaves this window no budget and skips compaction silently,
+      // and a few short messages leave nothing to compact, hence the filler turns.
       const options = { model: 'replay-free-a', headroomTokens: 1000 }
       await host.prepare({ models: [officialModel('replay-free-a', { context: 40_000, output: 4000 })], ...options })
+      // DSH's summary directive; the failure below lists what was sent when it is reworded.
       const isCompaction = (record) => lastUserText(record.body).startsWith('You are performing a CONTEXT CHECKPOINT COMPACTION')
       upstream.use((record) => isCompaction(record)
         ? completionsText('CHECKPOINT-SUMMARY-MARKER')
@@ -126,7 +131,7 @@ export const SCENARIOS = [
       }
       const requests = upstream.inference()
       const at = requests.findIndex(isCompaction)
-      assert.ok(at >= 0, 'a compaction request was sent')
+      assert.ok(at >= 0, `a compaction request was sent; the last user messages began: ${requests.map((record) => JSON.stringify(lastUserText(record.body).slice(0, 40))).join(', ')}`)
       assert.equal(requests[at].body.max_tokens ?? requests[at].body.max_completion_tokens, 1000, 'the summary is capped at headroomTokens')
       const after = requests.slice(at + 1).find((record) => !isCompaction(record))
       assert.ok(after, 'a request follows the compaction')

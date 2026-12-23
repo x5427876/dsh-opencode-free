@@ -26,7 +26,6 @@ const RELEASES = 'https://github.com/anomalyco/opencode/releases/download'
 const OFFICIAL_MODELS = 'https://opencode.ai/inference/openai/v1/models'
 const VERSION_SOURCE = 'src/zen-provider.ts'
 const VERSION_CONSTANT = /export const OPENCODE_CLI_VERSION = "([^"]+)";/
-const REVERIFY = 'scripts/reverify.sh'
 const BASELINE = 'docs/opencode-cli-baseline.json'
 const DEFAULT_MODEL = 'deepseek-v4.1-flash-free'
 /** The provider path the capture config sets; the official one is read from the model list. */
@@ -218,8 +217,6 @@ function writeBaseline(version, print) {
 function moveFollowedVersion(version) {
   const source = readFileSync(VERSION_SOURCE, 'utf8')
   writeFileSync(VERSION_SOURCE, source.replace(VERSION_CONSTANT, `export const OPENCODE_CLI_VERSION = "${version}";`))
-  const reverify = readFileSync(REVERIFY, 'utf8')
-  writeFileSync(REVERIFY, reverify.replace(/opencode\/latest\/[^/]+\/cli/, `opencode/latest/${version}/cli`))
 }
 
 async function fingerprintRelease(version, preferredModel, timeoutSeconds) {
