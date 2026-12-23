@@ -156,12 +156,14 @@ plan; evaluation does not authorize a release.
    `upstream-down` and `gate-refused` mean verification is incomplete and return
    exit code `2`; they are not plugin faults.
    A `rate-limited` model saw an unresolved 429: before calling it quota, follow
-   [resolving a 429 by hand](docs/compat-run.md#resolving-a-429-by-hand).
+   [resolving a 429](docs/compat-run.md#resolving-a-429).
 
-The compat run is not the plugin's probe, and it is not part of CI
-([ADR 0003](docs/adr/0003-compat-run-not-in-ci.md)). The offline replay is the
-exception: it sends no live request and runs in CI as the `replay` job
-([ADR 0007](docs/adr/0007-offline-replay-in-ci.md)).
+The compat run is not the plugin's probe, and push and pull request CI never runs it
+([ADR 0003](docs/adr/0003-compat-run-not-in-ci.md)). The **Daily upstream check**
+workflow does, and puts the results of steps 1 to 4 into the upgrade pull request
+([ADR 0011](docs/adr/0011-daily-live-check.md)); do not repeat a step it already passed
+on the same commit. The offline replay sends no live request and runs in CI as the
+`replay` job ([ADR 0007](docs/adr/0007-offline-replay-in-ci.md)).
 
 To tag and release after the upgrade, follow [`docs/release.md`](docs/release.md).
 

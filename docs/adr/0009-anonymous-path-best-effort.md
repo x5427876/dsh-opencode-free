@@ -23,7 +23,7 @@ Zen 文件〈Endpoints〉寫明 *Free-tier chat models require OpenCode*，並�
 把匿名路徑定為盡力而為，代表 compat run 單獨看到的准入拒絕或未判定的 429 不算插件故障：
 回報為驗證未完成（結束碼 `2`），不是 `plugin-fault`；使用者被導向 key 或官方 OpenCode。
 只有同 IP 的官方 OpenCode 對照成功、確認是本插件的請求被拒時，才算觀察到的准入拒絕，
-發行前要比對請求並調整（[compat run](../compat-run.md#resolving-a-429-by-hand)）。
+發行前要比對請求並調整（[compat run](../compat-run.md#resolving-a-429)）。
 
 只對已觀察到的拒絕做調整，代表插件會落後於上游的變動；這是刻意的，因為未觀察到的規則無從驗證，
 預先調整只會增加偽裝面。

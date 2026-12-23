@@ -5,8 +5,8 @@
 // Installs the given DSH and this repo's packed plugin into a temp
 // DSH_HOME, verifies every Zen free model through a real headless DSH, prints
 // the matrix and exits 0 / 1 / 2 (see scripts/compat-core.mjs). Sends real
-// anonymous requests; never touches ~/.dsh or a running DSH. Not run in CI
-// (docs/adr/0003-compat-run-not-in-ci.md).
+// anonymous requests; never touches ~/.dsh or a running DSH. Push and pull request
+// CI never runs it; the daily workflow does (ADR 0003, ADR 0011).
 //
 // Node's child-process API only, no shell: the same on Windows, macOS, Linux.
 import { spawn } from 'node:child_process'

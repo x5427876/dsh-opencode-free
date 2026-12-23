@@ -63,8 +63,10 @@ with the list and lag behind it.
 
 The anonymous gate admits a request by its content, not by version
 ([protocol notes](protocol-notes.md)). The plugin matches the official CLI in five
-places, so a new CLI release can change what the gate expects. Run this whenever a
-CLI release is newer than the one the notes were measured on, not only on a DSH release.
+places, so a new CLI release can change what the gate expects. Run this step only after
+an observed admission refusal: `pnpm live:check` reports `refused`, or the daily issue
+says so ([ADR-0011](adr/0011-daily-live-check.md)). Otherwise record that the last daily
+check was answered and go to step 5; a newer CLI release alone needs no work.
 
 The plugin follows the **v2 line** (GitHub releases, npm `@opencode/cli`)
 ([ADR-0008](adr/0008-opencode-v2-as-payload-reference.md)). The v1 line no longer serves
@@ -100,18 +102,18 @@ still has it, otherwise the first free model by id.
 | Output | Meaning |
 |---|---|
 | `none` | npm `latest` is not newer than `OPENCODE_CLI_VERSION`. |
-| `same <version>` | Same fingerprint. `--apply` moves `OPENCODE_CLI_VERSION` and the baseline to it. |
+| `same <version>` | Same fingerprint: the refusal has another cause, such as the TLS cipher list. |
 | `changed <version>` | One line per difference follows; `--out <file>` writes the new fingerprint. |
 | `rebaseline <version>` | The baseline's model left the free list, so the capture is not comparable. |
 | exit `2`, empty stdout | Not verified: a query, download, checksum, start, timeout or missing main request failed. |
 
-The baseline is captured on `linux-x64`, where the daily **Track OpenCode CLI**
-workflow runs; the official `shell` description names the host OS, so on another
-platform the check exits `2`. The workflow opens a pull request for `same` and an
-issue labelled `needs-triage` for `changed` and `rebaseline`. To record a new
-baseline, run the workflow by hand with `rebaseline` checked (locally:
-`pnpm opencode:check --rebaseline`). It needs the same repository setting as the
-DSH tracker. A matching fingerprint does not prove the gate admits the request.
+The baseline is captured on `linux-x64`; the official `shell` description names the
+host OS, so on another platform the check exits `2`. On a refusal the daily workflow
+runs the comparison and keeps the new capture as `opencode-cli-capture.json` in the
+run's `track` artifact. That file has the baseline's format: after aligning the
+plugin, commit it as `docs/opencode-cli-baseline.json` (on Linux,
+`pnpm opencode:check --rebaseline` writes it). A matching fingerprint does not prove
+the gate admits the request.
 
 The check leaves out the TLS cipher list. To read it, point the provider at
 `https://127.0.0.1:<port>` with a raw TCP listener and parse the ClientHello.
@@ -131,7 +133,7 @@ Then replay the captured tool set through the plugin's transport
 real anonymous requests, so it needs the user's authorization like step 7; keep it to
 a few requests, since an exhausted IP also refuses official clients. Classify each line:
 
-- **Unchanged:** same signals, replay admitted. Record the CLI version and stop.
+- **Unchanged:** same signals, replay admitted. Record the observation and stop.
 - **Changed:** align the plugin with the new capture in `src/zen-provider.ts` or
   `src/zen-tls.ts`, raise `OPENCODE_CLI_VERSION`, and record the observation in the
   protocol notes.
@@ -196,8 +198,8 @@ Reply with one message that contains:
 
 1. **Current state:** local and remote SHAs, newest tag and Release, plugin
    version, pinned DSH.
-2. **Official latest:** the DSH version npm's `latest` names and its date. Also the newest official v2 CLI release, whether its
-   payload differs from the plugin's signals, and the replay result.
+2. **Official latest:** the DSH version npm's `latest` names and its date, and the last
+   daily live check's result. After a refusal, also what step 4 found.
 3. **Assessment:** the class from step 5, the evidence (which packages were
    compared, which notes were read) and what remains unproven.
 4. **Verification:** results of `pnpm run check` and the compat run, with exit

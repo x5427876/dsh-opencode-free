@@ -3,7 +3,8 @@
 Developer verification through a packed plugin and real headless DSH, not the
 user-facing availability probe. Run before releasing support for a new DSH
 version. **It sends real inference requests, consumes shared anonymous quota,
-and requires explicit authorization.** It stays outside CI ([ADR-0003](adr/0003-compat-run-not-in-ci.md)).
+and requires explicit authorization.** Push and pull request CI never runs it
+([ADR-0003](adr/0003-compat-run-not-in-ci.md)); the daily workflow does ([ADR-0011](adr/0011-daily-live-check.md)).
 
 ## Default verification mode
 
@@ -70,9 +71,10 @@ recorded run, not by the driver's cross-platform implementation.
    classify free conversational targets from its price, type, transport and
    effort fields, with code independent of the plugin catalogue
    ([ADR-0005](adr/0005-official-model-list-as-free-model-source.md)).
-   Paid/non-conversational exclusions are recorded with their reason; an entry
-   whose price cannot be read receives no inference and prevents complete
-   acceptance. The documentation page is only a cross-check: disagreement is a
+   Exclusions are recorded with their reason. An entry whose price cannot be read
+   receives no inference; it prevents complete acceptance only when it may still be
+   free: its id ends in `-free`, the documentation page prices it at zero, or that
+   page is unavailable. The documentation page is only a cross-check: disagreement is a
    warning in the report and never changes the targets. Never reuse a report as
    the next target list.
 3. Pack the working tree and install it with the requested DSH in a fresh
@@ -132,29 +134,24 @@ consecutive rate-limited models, stop and mark the rest unverified. No automatic
 retries of unavailable admission-tool calls.
 There is no overall run time limit.
 
-## Resolving a 429 by hand
+## Resolving a 429
 
-compat does not run official OpenCode itself. To tell an exhausted anonymous
-quota from an admission refusal, send one request with the official v2 CLI from
-the same network soon after the run. Get and isolate the binary as
-[the upgrade evaluation](upgrade-evaluation.md) describes, without the capture
-server, then run:
+compat does not run official OpenCode itself. `pnpm live:check [--tools]` tells an
+exhausted anonymous quota from an admission refusal: it runs compat on one free
+model for the pinned DSH and, only when Zen refuses it, sends one request with the
+latest official CLI (checksum-verified, isolated) from the same IP.
 
-```sh
-opencode run --standalone -m opencode/<model> "Reply with OK only."
-```
+| Exit | Output | Meaning |
+|---|---|---|
+| `0` | `ok` | Zen answered the plugin. |
+| `1` | `refused` | The official CLI was answered: an observed admission refusal. The [capture comparison](upgrade-evaluation.md#4-check-the-official-cli-payload) follows; adjust before release ([ADR-0009](adr/0009-anonymous-path-best-effort.md)). |
+| `1` | `fault` | Setup, warmup or plugin fault. |
+| `2` | `incomplete` | Nothing established. When the official CLI fails too, the quota is probably exhausted: run again later or from another network. |
 
-- The official CLI also fails with `Free usage limit reached`: the anonymous
-  quota is exhausted. Run compat again later or from another network. VPN and
-  data-centre exits often have no anonymous quota left.
-- The official CLI answers: it is an observed admission refusal of the plugin's
-  request. Compare the requests and adjust before release
-  ([ADR-0009](adr/0009-anonymous-path-best-effort.md)).
-
-The check costs one anonymous request; run it only when live requests are
-authorized. The plugin itself sends an unresolved 429 once: it tells DSH the
-upstream's "usage limit reached", which DSH files as `QUOTA` and does not retry
-(replay R8).
+It sends real requests, so it needs the same authorization as a compat run. The
+[daily workflow](adr/0011-daily-live-check.md) runs it on a GitHub-hosted runner. The
+plugin itself sends an unresolved 429 once: it tells DSH the upstream's "usage limit
+reached", which DSH files as `QUOTA` and does not retry (replay R8).
 
 ## Quota and keyed comparison
 

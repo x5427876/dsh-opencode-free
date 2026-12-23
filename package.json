@@ -58,7 +58,8 @@
     "compat": "pnpm run build && node scripts/compat-run.mjs",
     "replay": "pnpm run build && node scripts/replay-run.mjs",
     "dsh:latest": "node scripts/dsh-latest.mjs",
-    "opencode:check": "node scripts/opencode-latest.mjs"
+    "opencode:check": "node scripts/opencode-latest.mjs",
+    "live:check": "pnpm run build && node scripts/live-check.mjs"
   },
   "keywords": [
     "dsh-plugin",

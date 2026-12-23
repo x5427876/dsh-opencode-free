@@ -11,8 +11,9 @@
 - 只追蹤 npm `@deepseek-ai/dsh` 的 **`latest`** dist-tag；`alpha`、`next` 等其他 tag 不觸發升版。
 - `pnpm dsh:latest` 回答「`latest` 是否比目前的 pin 新」：輸出 `none` 或 `bump <版本>`；
   查詢失敗或 metadata 格式錯誤時以結束碼 `2` 結束，絕不當成「沒有新版」。
-- 每天由 GitHub Actions 執行；有新版時開出（或更新）一個升版 PR，附上 check 與 offline replay 的結果。
-  PR 只是候選：合併前仍要照 [release checklist](../release.md) 檢查 manifest、跑 compat run。
+- 每天由 GitHub Actions 執行；有新版時開出（或更新）一個升版 PR，附上 check、offline replay 與 compat run
+  的結果（[ADR-0011](0011-daily-live-check.md)）。PR 只是候選：合併前仍要照
+  [release checklist](../release.md) 檢查 manifest。
 
 ## 為什麼不用版本範圍
 
@@ -24,4 +25,4 @@ provider；寫入 `context.tools` 的閘門調整在其中一版有效，在另�
 ## 取捨
 
 只追 `latest` 代表 alpha 與 rc 的變動要等它們成為 `latest` 才會被發現；這是刻意的，
-因為使用者裝到的預設版本就是 `latest`。自動 PR 只縮短發現的時間，不取代 compat run 與人工發行。
+因為使用者裝到的預設版本就是 `latest`。自動 PR 不取代人工發行。
