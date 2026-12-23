@@ -122,13 +122,6 @@ model and request path only, not tool use or every free model. Broader actual-ho
 verification is documented in the [compat run guide](compat-run.md); it can
 consume quota across the whole catalogue and needs separate authorization.
 
-> [!WARNING]
-> `scripts/reverify.sh` is currently a legacy diagnostic: it still uses
-> `/zen/v1`, a random session time region, and empty tool declarations. Its
-> lamps and exit code do not verify the current plugin's admission or key path;
-> do not use it as the completion test. It also sends real requests, may print
-> upstream errors, and is available only from a clone, not the package tarball.
-
 ## Further reading
 
 - [Protocol analysis and evidence boundaries](protocol-notes.md)

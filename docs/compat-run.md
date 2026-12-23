@@ -29,16 +29,15 @@ the same authorization as any compat run.
 
 ## Offline replay (no quota)
 
-`pnpm replay --dsh <version>` runs six scenarios through the same isolated headless
-DSH, with `opencode.ai` redirected to a loopback fake. It covers the model picker,
-both wire channels, a tool loop with a follow-up turn, a context overflow,
-compaction and a free-tier refusal. No request reaches Zen, so it needs no
+`pnpm replay --dsh <version>` runs the scenarios in `scripts/replay-scenarios.mjs`
+through the same isolated headless DSH, with `opencode.ai` redirected to a loopback
+fake. They cover the model picker, both wire channels, tool loops, a context
+overflow, compaction and free-tier refusals. No request reaches Zen, so it needs no
 authorization and consumes no anonymous quota; installing DSH still needs the npm
 registry and the `openssl` CLI. It complements the live runs and never replaces
-them: the fake cannot reproduce the real gate's admission checks. Design and
-limits: [offline replay design](offline-replay-design.md). It also runs in CI as
-the `replay` job ([ADR-0007](adr/0007-offline-replay-in-ci.md)), which is why it
-is not bound by [ADR-0003](adr/0003-compat-run-not-in-ci.md).
+them: the fake cannot reproduce the real gate's admission checks. It also runs in
+CI as the `replay` job ([ADR-0007](adr/0007-offline-replay-in-ci.md)), which is why
+it is not bound by [ADR-0003](adr/0003-compat-run-not-in-ci.md).
 
 ## Run
 

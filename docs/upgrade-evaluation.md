@@ -100,7 +100,7 @@ still has it, otherwise the first free model by id.
 | Output | Meaning |
 |---|---|
 | `none` | npm `latest` is not newer than `OPENCODE_CLI_VERSION`. |
-| `same <version>` | Same fingerprint. `--apply` moves `OPENCODE_CLI_VERSION`, `scripts/reverify.sh` and the baseline to it. |
+| `same <version>` | Same fingerprint. `--apply` moves `OPENCODE_CLI_VERSION` and the baseline to it. |
 | `changed <version>` | One line per difference follows; `--out <file>` writes the new fingerprint. |
 | `rebaseline <version>` | The baseline's model left the free list, so the capture is not comparable. |
 | exit `2`, empty stdout | Not verified: a query, download, checksum, start, timeout or missing main request failed. |
@@ -160,7 +160,7 @@ Then classify the result:
 |---|---|---|
 | Only `package.json` differs, and only in version fields | **Pins and docs** | Provider-facing contracts are unchanged. |
 | Release notes touch only UI, ACP or other areas the plugin does not use | **Pins and docs** (confirm in step 7) | Still needs the live compat run. |
-| Peer or dependency ranges changed (`cordis`, `schemastery`, `pi-ai`, loader) | **Pins and docs plus peer ranges** | Update `package.json`, `pnpm-workspace.yaml` and the lockfile together. |
+| Peer or dependency ranges changed (`cordis`, `schemastery`, `pi-ai`, loader) | **Pins and docs plus peer ranges** | Update `package.json` and the lockfile together. |
 | Any file in the packages above differs, or release notes mention providers, request context, tools, credentials or reasoning | **Code change likely** | Read the diff; find affected code and tests in `src/` and `tests/`; see [protocol notes](protocol-notes.md). |
 | A version-scoped behavior the plugin relies on (see the `AGENTS.md` rc.1/rc.2 note) | **Code change likely** | Check how the context reaches the provider before assuming compatibility. |
 

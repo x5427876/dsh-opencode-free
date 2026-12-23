@@ -1,4 +1,4 @@
-// Synthetic wire fixtures for the offline replay tiers (docs/offline-replay-design.md).
+// Synthetic wire fixtures for the offline replay.
 // They follow the shapes in docs/protocol-notes.md and never hold a recorded
 // conversation. Shared by the in-process tests and the headless replay run.
 

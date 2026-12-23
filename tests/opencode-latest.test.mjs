@@ -45,10 +45,8 @@ async function check(t, { followed = '2.4.2', baseline, latest = '2.4.3', free =
   const root = await mkdtemp(join(tmpdir(), 'opf-opencode-latest-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   await mkdir(join(root, 'src'))
-  await mkdir(join(root, 'scripts'))
   await mkdir(join(root, 'docs'))
   await writeFile(join(root, 'src', 'zen-provider.ts'), `export const OPENCODE_CLI_VERSION = "${followed}";\n`)
-  await writeFile(join(root, 'scripts', 'reverify.sh'), `UA="opencode/latest/${followed}/cli dsh-opencode-free/0.7.0"\n`)
   if (baseline) await writeFile(join(root, 'docs', 'opencode-cli-baseline.json'), JSON.stringify(baseline))
 
   const release = join(root, 'release')
@@ -119,7 +117,6 @@ test('an unchanged request format reports same and --apply moves the followed ve
   assert.equal(applied.status, 0, applied.stderr)
   assert.equal(applied.stdout, 'same 2.4.3')
   assert.match(await applied.read('src/zen-provider.ts'), /OPENCODE_CLI_VERSION = "2\.4\.3"/)
-  assert.match(await applied.read('scripts/reverify.sh'), /opencode\/latest\/2\.4\.3\/cli/)
   assert.equal(JSON.parse(await applied.read('docs/opencode-cli-baseline.json')).cliVersion, '2.4.3')
 })
 

@@ -14,9 +14,6 @@ Use this guide when a user asks an Agent to install, update, verify, or remove
 - Do not start, stop, or restart DSH without explicit permission.
 - Preserve the DSH profile, unrelated plugins, and stored credentials.
 - Do not delete any DSH profile during install, update, verification, or uninstall.
-- `scripts/reverify.sh` and `scripts/test-live.mjs` are not in the tarball; run
-  them from a clone. `scripts/reverify.sh` sends real requests against the shared
-  anonymous bucket, so run it only when the user has asked for a live check.
 
 ## Detect the installation
 
@@ -112,9 +109,7 @@ a shared per-egress-IP bucket that upstream gates without notice; if the
 live check fails gated, point to the key setup in [the usage guide](docs/usage.md#optional-zen-key)
 instead of retrying installation. For key verification or whole-catalogue cache
 recovery, read the corresponding steps and authorization limits in
-[the usage guide](docs/usage.md) before acting. `scripts/reverify.sh` still uses
-the legacy endpoint, random session time region, and empty tool declarations;
-its lamps do not verify the current plugin's admission or key path.
+[the usage guide](docs/usage.md) before acting.
 
 ## Failure handling
 

@@ -109,19 +109,8 @@ export function freeModels(): Model<Api>[] {
   return activeCatalog === null ? builtinFreeModels() : activeCatalog.effectiveModels();
 }
 
-/**
- * The version the plugin calls itself on the wire. Kept in step with
- * `package.json` by hand (the repo has no build-time import), so
- * `tests/compatibility.test.mjs` asserts the two agree.
- *
- * It lives here, not in `catalog.ts`, because it is an identity constant and
- * this module is its declared single owner — `catalog.ts` used to hold a
- * second copy precisely to avoid importing from here, and that is how the
- * `User-Agent` drifted to 0.2.0 on a branch whose `package.json` said 0.3.0.
- * `zen-provider` does not import `catalog` at runtime (only its type), so
- * reading it the other way round introduces no cycle.
- */
-export const PLUGIN_VERSION = "0.9.0";
+/** The version the plugin calls itself on the wire. */
+const PLUGIN_VERSION: string = createRequire(import.meta.url)("../package.json").version;
 
 /** The OpenCode CLI release whose request format anonymous requests follow (ADR 0008). */
 export const OPENCODE_CLI_VERSION = "2.6.7";
@@ -999,30 +988,16 @@ export function anonGateMarker(bodyText: string): AnonGateMarker {
  */
 const PROBE_PROMPT = "hi";
 /**
- * The probe's output ceiling.
- *
- * 1024, chosen by a live A/B on output tokens (1024 vs 16, 33 models, two runs in
- * agreement). The full data and the two superseded arguments live in
- * `docs/adr/0002-catalogue-source-of-truth.md`; the A/B is reproducible with
- * `scripts/probe-ab.mjs`. The short version: a smaller ceiling does not make the
- * expensive models cheaper — it makes the two most expensive ones stop answering
- * altogether, and the token median looks like a win precisely BECAUSE those two
- * fall out of the sample. A budget that trades answers for tokens has not saved
- * anything.
- *
- * `tests/compatibility.test.mjs` pins this value exactly, and pins that
- * `ProbeDeps.maxTokens` still reaches the wire: an untested override made the A/B
- * compare 1024 against 1024 and report "no difference".
- *
- * Exported so `scripts/test-live.mjs` and the test suite pin THIS number rather
- * than each carrying a literal of their own.
+ * The probe's output ceiling. A live A/B on output tokens (1024 vs 16, 33 models,
+ * two runs in agreement) chose it: a smaller ceiling does not make the expensive
+ * models cheaper, it makes the two most expensive ones stop answering.
  */
 export const PROBE_MAX_TOKENS = 1024;
 /**
- * Same per-model ceiling as scripts/test-live.mjs, and the same 15s 9router's
- * per-model test uses. The round is sequential over the whole catalogue, so the
- * per-model ceiling is the round's worst case multiplied: 30s here was up to
- * twice the wait for an answer that is either immediate or never coming.
+ * The same 15s 9router's per-model test uses. The round is sequential over the
+ * whole catalogue, so the per-model ceiling is the round's worst case multiplied:
+ * 30s here was up to twice the wait for an answer that is either immediate or
+ * never coming.
  */
 const PROBE_TIMEOUT_MS = 15_000;
 
@@ -1131,7 +1106,6 @@ export function isModelUnavailableFailure(status: number, bodyText: string): boo
 export type ProbeOutcome =
   | {
       kind: "ok";
-      usage?: ProbeUsage;
       /** The channel that ANSWERED, when one did. */
       api?: Api;
     }
@@ -1144,21 +1118,6 @@ export type ProbeOutcome =
       /** Which anonymous-gate marker the body carried, when it carried one. */
       marker?: AnonGateMarker;
     };
-
-/**
- * What the upstream said it spent, when it said.
- *
- * Carried for measurement, not for judgement: nothing in the round reads it.
- * pi-ai already asks for `stream_options.include_usage` and attaches the parsed
- * usage to the result, so this is a field being passed along rather than a new
- * request — which matters, because the question it settles (does a 1024 ceiling
- * actually cost more than a 16 one?) could not be answered from wall clock, and
- * the number needed for the answer was being dropped on the floor.
- */
-export interface ProbeUsage {
-  readonly input?: number | undefined;
-  readonly output?: number | undefined;
-}
 
 /** Why a probe did not get an answer the round could trust. */
 export type ProbeFailureCode = "dead" | "timeout" | "transport" | ZenFailureKind | "error";
@@ -1186,15 +1145,6 @@ export interface ProbeDeps {
   /** Base fetch; defaults to the live global (already identity-guarded). */
   readonly fetchImpl?: typeof fetch | undefined;
   readonly timeoutMs?: number | undefined;
-  /**
-   * Output budget for the probe request. Defaults to {@link PROBE_MAX_TOKENS}.
-   *
-   * Exists so `scripts/probe-ab.mjs` can A/B the budget against the live tier
-   * without editing the constant, and so a test can pin the shape. It is NOT a
-   * tuning knob for production: the round must spend one fixed, disclosed amount
-   * of the shared bucket, so nothing in `index.ts` passes this.
-   */
-  readonly maxTokens?: number | undefined;
   readonly now?: (() => number) | undefined;
 }
 
@@ -1325,26 +1275,6 @@ function isCallerScoped(outcome: ProbeOutcome): boolean {
 }
 
 /**
- * The token counts the upstream reported, if it reported any.
- *
- * Deliberately forgiving about shape: this rides on whatever pi-ai parsed out
- * of the stream, and a field that moves is a measurement problem, not a reason
- * to fail a probe that already has its answer. Anything unrecognised comes back
- * undefined rather than a guess.
- */
-function usageOf(result: Record<string, unknown> | undefined): ProbeUsage | undefined {
-  const raw = (result as { usage?: unknown } | undefined)?.usage;
-  if (raw === null || typeof raw !== "object") return undefined;
-  const count = (value: unknown): number | undefined =>
-    typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-  const usage = {
-    input: count((raw as { input?: unknown }).input),
-    output: count((raw as { output?: unknown }).output),
-  };
-  return usage.input === undefined && usage.output === undefined ? undefined : usage;
-}
-
-/**
  * Send one minimal request to `model` on its current channel and classify it.
  *
  * Never throws: a probe that cannot reach a conclusion returns
@@ -1379,7 +1309,7 @@ async function probeOnce(model: Model<Api>, deps: ProbeDeps): Promise<ProbeOutco
     // only thing it did change was the channel.
     const stream = deps.provider.streamSimple(model, context, {
       apiKey,
-      maxTokens: deps.maxTokens ?? PROBE_MAX_TOKENS,
+      maxTokens: PROBE_MAX_TOKENS,
       // The default reasoning effort for muse-spark is xhigh; a probe only
       // needs any reply, so it asks for the cheapest one.
       reasoning: "low",
@@ -1412,10 +1342,7 @@ async function probeOnce(model: Model<Api>, deps: ProbeDeps): Promise<ProbeOutco
     };
   }
   // A reply settles the question: the model answers, so it is not dead.
-  // The usage is carried through rather than dropped: it decides nothing here,
-  // but it is the only way to tell what a probe actually costs, and the
-  // upstream already computed it.
-  if (hasAnswer(result)) return { kind: "ok", usage: usageOf(result) };
+  if (hasAnswer(result)) return { kind: "ok" };
   const { status, body, cause } = recorder.read();
   // The body is the only place the upstream's actual words exist, and an
   // `inconclusive` is never persisted — so without this a refusal is

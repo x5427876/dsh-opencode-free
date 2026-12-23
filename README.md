@@ -209,9 +209,8 @@ Default tests use fixtures and a temporary `DSH_HOME`; they do not access the
 network or consume inference quota. Live checks are separate and require
 explicit authorization:
 
-- `scripts/reverify.sh` is a legacy diagnostic with outdated request assumptions,
-  not a current admission or key verification test. It sends real requests and
-  is available only from a clone. See the [usage guide](docs/usage.md#verify-the-configured-path).
+- To verify the configured path with one message, see the
+  [usage guide](docs/usage.md#verify-the-configured-path).
 - For actual-host verification and exit-code meanings, see the [compat run guide](docs/compat-run.md).
 - For release history and agent installation procedures, see [GitHub Releases](https://github.com/x5427876/dsh-opencode-free/releases)
   and [AGENTS.md](AGENTS.md).

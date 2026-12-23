@@ -13,9 +13,9 @@ hand; an Agent never runs `npm publish`.
 ## 1. Update version and prepare release notes
 
 - Choose the new plugin version under the project's versioning policy.
-- Update `package.json` `version`, `src/zen-provider.ts` `PLUGIN_VERSION`, both
-  README install commands and the pinned DSH in the requirements table, and the
-  version/package/tarball pins in `AGENTS.md`. Refresh the lockfile if affected; preserve unrelated work.
+- Update `package.json` `version`, both README install commands and the pinned DSH
+  in the requirements table, and the version/package/tarball pins in `AGENTS.md`.
+  Refresh the lockfile if affected; preserve unrelated work.
 - Prepare notes for the GitHub Release, the sole version-change record. Name the
   plugin version and exact supported DSH version; summarize changes, verification,
   and limits. Keep the notes in an ignored temporary file until publication,
@@ -27,9 +27,10 @@ hand; an Agent never runs `npm publish`.
 ([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). The daily **Track DSH latest**
 workflow runs it and, on a new version, opens or updates one pull request that
 moves the pin with `scripts/dsh-bump.mjs` and reports `pnpm run check` and the
-offline replay. It needs the repository setting "Allow GitHub Actions to create
-and approve pull requests". That pull request is a candidate: the steps below,
-the pi-ai range and other peers, and the compat run still apply.
+offline replay. The bump also sets each non-DSH peer the adapter depends on
+(pi-ai, schemastery) to the adapter's range. It needs the repository setting
+"Allow GitHub Actions to create and approve pull requests". That pull request is
+a candidate: the steps below, the remaining peers, and the compat run still apply.
 
 The daily **Track OpenCode CLI** workflow does the same for the official CLI with
 `pnpm opencode:check` ([upgrade evaluation, step 4](upgrade-evaluation.md#4-check-the-official-cli-payload)):
@@ -47,9 +48,8 @@ npm view @deepseek-ai/dsh-llm-pi-ai@<dsh-version> peerDependencies dependencies 
 ```
 
 Update both exact DSH peer pins, the adapter's pi-ai peer range, affected peers
-and lockfile, `pnpm-workspace.yaml` release-age exclusions, and the host version
-in `src/index.ts`. Synchronize both READMEs, `AGENTS.md`, the example in
-`docs/compat-run.md`, and current compatibility prose. Each plugin release still
+and lockfile, and the host version in `src/index.ts`. Synchronize both READMEs,
+`AGENTS.md`, the example in `docs/compat-run.md`, and current compatibility prose. Each plugin release still
 supports exactly one DSH version; a plugin patch does not itself justify a host upgrade.
 
 ## 2. Verify the release candidate
