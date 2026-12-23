@@ -21,7 +21,7 @@ OpenCode CLI 現在有兩條並行的發行線。v1 線（npm `opencode-ai`，�
 - 插件的請求形狀（`read`／`bash` 的補位宣告、工具改名、`<env>` 區塊、TLS 密碼套件）
   仍以 **v1 線**為依據，目前基準是 1.19.5。不因 v2 發行而改成 v2 的形狀。
 - v2 線只當**漂移觀察**：每次評估都擷取 v2 最新版的請求，與插件比對並放行回放
-  （[升級評估](../upgrade-evaluation.md#4-check-the-official-cli-payload)），結果記入協定紀錄，
+  （[升級評估](../upgrade.md#check-the-official-cli-payload)），結果記入協定紀錄，
   但不單獨觸發程式碼變更。
 - 以下任一條件成立時，重新檢討這項決定：閘門拒絕插件現行形狀而放行 v2 形狀；
   官方宣告 v1 停止維護；預設安裝腳本或 npm `latest` 改指向 v2。

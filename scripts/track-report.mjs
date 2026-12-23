@@ -52,7 +52,7 @@ export function issueBody({ live, runUrl, repoUrl }) {
     '',
     live?.trimEnd() ?? '沒有產生結果，請看執行紀錄。',
     '',
-    `若上面的結果是 \`ok\`，問題出在其他步驟（查詢 DSH 版本、升版或開 PR），請看執行紀錄。官方 CLI 的新擷取檔（有比對時）在該次執行的 \`track\` artifact。調整請求格式的做法見[升版評估](${repoUrl}/blob/main/docs/upgrade-evaluation.md#4-check-the-official-cli-payload)。`,
+    `若上面的結果是 \`ok\`，問題出在其他步驟（查詢 DSH 版本、升版或開 PR），請看執行紀錄。官方 CLI 的新擷取檔（有比對時）在該次執行的 \`track\` artifact。調整請求格式的做法見[升版評估](${repoUrl}/blob/main/docs/upgrade.md#check-the-official-cli-payload)。`,
     '',
   ].join('\n')
 }

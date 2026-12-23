@@ -127,45 +127,10 @@ or edit documentation does not authorize publication; report any pending steps.
 
 ## DSH upgrades
 
-Use this when moving the plugin to a new DSH release (development, not an
-install request). When asked to evaluate or check for a new DSH release, first
-follow [`docs/upgrade-evaluation.md`](docs/upgrade-evaluation.md) and report its
-plan; evaluation does not authorize a release.
-
-1. Update the exact peer pins and every file that names them, following the
-   checklist in [`docs/release.md`](docs/release.md) (standards rule C1).
-2. Run `pnpm run check`.
-3. **Before release, the compat run is required.** The default mode is two runs:
-   `pnpm compat --dsh <version> --l0-only --out <dir>` (L0 on every free model),
-   then `pnpm compat --dsh <version> --model deepseek-v4.1-flash-free --tools --out <dir>`
-   (L1 and L2 on one model). See
-   [`docs/compat-run.md`](docs/compat-run.md#default-verification-mode). Run
-   full acceptance (`--tools` without `--model`) only when the user asks. It
-   sends real anonymous requests, so an Agent runs it only when the user has
-   asked for it. It installs into a temp `DSH_HOME` and never touches a user
-   profile or a running DSH.
-   Also run `pnpm replay --dsh <version>`: it is offline, spends no quota and
-   needs no live-request authorization.
-4. Read the exit code of each run. `0` means every targeted model passed every
-   requested check; the default mode does not prove L1 and L2 on the other
-   models, so say so in the report. `1` means a
-   `plugin-fault`, or the setup or warmup failed: fix it before release. `2`
-   means the run was not broken but did not finish because models are
-   rate-limited or unverified: run it again later, and do not report them as
-   passing. `3` means a precondition was refused and nothing ran.
-   `upstream-down` and `gate-refused` mean verification is incomplete and return
-   exit code `2`; they are not plugin faults.
-   A `rate-limited` model saw an unresolved 429: before calling it quota, follow
-   [resolving a 429](docs/compat-run.md#resolving-a-429).
-
-The compat run is not the plugin's probe, and push and pull request CI never runs it
-([ADR 0003](docs/adr/0003-compat-run-not-in-ci.md)). The **Daily upstream check**
-workflow does, and puts the results of steps 1 to 4 into the upgrade pull request
-([ADR 0011](docs/adr/0011-daily-live-check.md)); do not repeat a step it already passed
-on the same commit. The offline replay sends no live request and runs in CI as the
-`replay` job ([ADR 0007](docs/adr/0007-offline-replay-in-ci.md)).
-
-To tag and release after the upgrade, follow [`docs/release.md`](docs/release.md).
+To evaluate a new DSH release or move the plugin to it (development, not an install
+request), follow [`docs/upgrade.md`](docs/upgrade.md). Evaluation does not authorize a
+release, and an Agent runs the live compat run only when the user has asked for it. A run
+that exits `2` is incomplete: never report it as passing.
 
 ## Engineering standards
 

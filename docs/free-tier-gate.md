@@ -152,7 +152,7 @@ system prompt by default. Check a captured request before you replay or share it
 [dsh-opencode-free](../README.md) adds the `<env>` block, declares
 `read` and `shell` tools in the v2 CLI's shape, aliases the two refused names, and offers the CLI's cipher
 list under Node. Keyed requests are not rewritten. The implementation is in
-[`src/zen-provider.ts`](../src/zen-provider.ts) and [`src/zen-tls.ts`](../src/zen-tls.ts),
+[`src/zen-admission.ts`](../src/zen-admission.ts) and [`src/zen-tls.ts`](../src/zen-tls.ts),
 the working notes in [protocol notes](protocol-notes.md) (Traditional Chinese), and
 which CLI line the plugin follows in [ADR-0008](adr/0008-opencode-v2-as-payload-reference.md).
 

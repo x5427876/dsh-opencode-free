@@ -144,7 +144,7 @@ latest official CLI (checksum-verified, isolated) from the same IP.
 | Exit | Output | Meaning |
 |---|---|---|
 | `0` | `ok` | Zen answered the plugin. |
-| `1` | `refused` | The official CLI was answered: an observed admission refusal. The [capture comparison](upgrade-evaluation.md#4-check-the-official-cli-payload) follows; adjust before release ([ADR-0009](adr/0009-anonymous-path-best-effort.md)). |
+| `1` | `refused` | The official CLI was answered: an observed admission refusal. The [capture comparison](upgrade.md#check-the-official-cli-payload) follows; adjust before release ([ADR-0009](adr/0009-anonymous-path-best-effort.md)). |
 | `1` | `fault` | Setup, warmup or plugin fault. |
 | `2` | `incomplete` | Nothing established. When the official CLI fails too, the quota is probably exhausted: run again later or from another network. |
 

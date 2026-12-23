@@ -1,72 +1,128 @@
-# DSH upgrade evaluation
+# DSH upgrade
 
-Run this **before** any DSH upgrade work. It decides whether a newer DeepSeek
-Harness (DSH) needs a code change or only pin and documentation changes, and ends
-with a plan for the maintainer. It is read-only against the remote and the
-maintainer's DSH profiles. It does not authorize a release; use the
-[release checklist](release.md) for that. Rules: [C1, C3](standards.md#3-compatibility-and-dependencies).
+The one procedure for moving the plugin to a new DeepSeek Harness (DSH) version. Each
+plugin release supports exactly one ([C1, C3](standards.md#3-compatibility-and-dependencies),
+[ADR-0010](adr/0010-exact-pin-tracks-latest.md)). It does not authorize a release; that is
+the [release checklist](release.md).
 
-Report only what a command showed. If a step cannot finish, say so and stop
-rather than guess.
+Report only what a command showed. If a step cannot finish, say so and stop rather than
+guess.
 
-## 1. Confirm the plugin is current, locally and remotely
+## Who does what
 
-```sh
-git fetch --tags origin
-git status -sb                      # clean tree, on main, not ahead/behind
-git rev-parse HEAD origin/main      # both SHAs must match
-git tag --sort=-v:refname | head -3
-gh release list -R x5427876/dsh-opencode-free --limit 3
-node -p "require('./package.json').version"
-node -p "require('./package.json').peerDependencies['@deepseek-ai/dsh-llm']"
-```
+The **Daily upstream check** workflow ([ADR-0011](adr/0011-daily-live-check.md)) runs
+`pnpm dsh:latest`. On a new version it opens or updates one pull request that moves the
+pin, raises the plugin's minor version, and reports `pnpm run check`, the offline replay
+and the live checks. It needs the repository setting "Allow GitHub Actions to create and
+approve pull requests".
 
-Pass condition: `HEAD` equals `origin/main`, the newest tag and GitHub Release
-equal `package.json` `version`, and the pinned DSH is the one the README names.
-If local is behind, pull first. If a tag or Release is missing, the previous
-release is incomplete; report it before planning an upgrade.
+That pull request is a candidate. A person still reads [what changed](#2-read-what-changed)
+and merges, which prepares a release. Do not repeat a check it already passed as long as
+the packaged source has not changed since. Steps 1, 3 and 4 are for an upgrade by hand.
 
-## 2. Find the DSH release to follow
+The same workflow asks Zen daily whether it still answers the plugin and keeps one issue
+open while anything did not succeed.
+
+## 1. Find the target
 
 ```sh
+git fetch --tags origin && git status -sb          # start from an up-to-date main
 pnpm dsh:latest                                    # none, or bump <version>
-npm view @deepseek-ai/dsh dist-tags --json
 ```
 
-- The target is npm's `@deepseek-ai/dsh` `latest`, whatever its track, and nothing else
-  ([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). Newer `next`, `alpha` or GitHub
-  releases are not targets until they become `latest`; do not report them as pending work.
-  Read the tag of `@deepseek-ai/dsh` itself: other DSH packages move `latest` separately.
-- Official releases are tagged `dsh-v<version>`. Read the notes of **every**
-  release between the pinned version and the target, not only the newest:
-  `gh release view dsh-v<version> -R deepseek-ai/deepseek-harness`.
-- If `pnpm dsh:latest` prints `none`, stop: no upgrade is needed.
+`none` means no upgrade is needed: stop. The target is npm's `latest` of
+`@deepseek-ai/dsh` itself, whatever its track; other DSH packages move `latest`
+separately. Newer `next`, `alpha` or GitHub releases are not targets and not pending work.
 
-## 3. List the official free models
+If the newest tag or GitHub Release is behind `package.json`, the previous release is
+incomplete; report that first.
 
-The free-model set comes from the official list alone
-([ADR-0005](adr/0005-official-model-list-as-free-model-source.md)); a host upgrade
-does not change it, but the report states it so a drift is visible:
+## 2. Read what changed
+
+Read the notes of **every** release between the pinned version and the target:
 
 ```sh
-curl -s https://opencode.ai/inference/openai/v1/models \
- | jq -r '.data[] | select(.type=="chat"
-     and .cost.text.input.price==0 and .cost.text.output.price==0) | .id'
+gh release view dsh-v<version> -R deepseek-ai/deepseek-harness
 ```
 
-Compare the result with the previous release's notes or your last local run. Name
-models that appeared or disappeared; do not treat a difference as a plugin fault.
-The documentation page and `opencode models` are not sources: they can disagree
-with the list and lag behind it.
+Then compare the published contents of the packages the plugin calls, because release
+notes alone can omit a change:
 
-## 4. Check the official CLI payload
+```sh
+S=$(mktemp -d)   # unpack each tarball in its own empty directory
+for p in dsh-llm dsh-llm-pi-ai dsh-fs dsh-attachment dsh-credentials \
+         dsh-authorization dsh-launch-environment dsh-timeout dsh-brand \
+         dsh-util-values dsh-util-crypto dsh-typert-protocol; do
+  for v in <pinned> <target>; do
+    mkdir -p "$S/$p-$v" && (cd "$S/$p-$v" && npm pack "@deepseek-ai/$p@$v" --silent >/dev/null && tar xzf ./*.tgz)
+  done
+  echo "== $p"; diff -rq "$S/$p-<pinned>/package" "$S/$p-<target>/package" | grep -v 'package.json differ'
+done
+npm view @deepseek-ai/dsh-llm-pi-ai@<target> peerDependencies dependencies --json
+```
+
+| Finding | Class | Meaning |
+|---|---|---|
+| Only version fields in `package.json` differ | **Pins and docs** | Provider-facing contracts are unchanged. |
+| Release notes touch only UI, ACP or other areas the plugin does not use | **Pins and docs** | Still needs the live compat run. |
+| Peer or dependency ranges changed (`cordis`, `schemastery`, `pi-ai`, loader) | **Pins and docs plus peer ranges** | Update `package.json` and the lockfile together. |
+| Any file in the packages above differs, or the notes mention providers, request context, tools, credentials or reasoning | **Code change likely** | Read the diff; find affected code in `src/` and `tests/`; see [protocol notes](protocol-notes.md). |
+| A version-scoped behavior the plugin relies on (see the `AGENTS.md` rc.1/rc.2 note) | **Code change likely** | Check how the context reaches the provider before assuming compatibility. |
+
+"Pins and docs" is a hypothesis until step 4 passes.
+
+## 3. Move the pin
+
+On a branch:
+
+```sh
+node scripts/dsh-bump.mjs <version>
+pnpm install
+```
+
+The script moves every file that names the pin and sets each non-DSH peer the adapter
+depends on (pi-ai, schemastery) to the adapter's range. Check the remaining peers and the
+compatibility prose by hand.
+
+## 4. Verify
+
+```sh
+pnpm run check
+pnpm replay --dsh <version>
+```
+
+Both are free of live requests. A failure is a compatibility signal: report it with the
+test or scenario name.
+
+The live compat run is required before release: L0 on every free model, then L1 and L2 on
+one, in the [default verification mode](compat-run.md#default-verification-mode). It
+consumes shared anonymous quota, so an Agent runs it only when the user has asked for it.
+Read each [exit code](compat-run.md#verdicts-and-exit-codes): only `0` is a pass, `1` must
+be fixed before release, and `2` is incomplete, neither a pass nor a plugin fault. Before
+calling a `rate-limited` model quota, follow [resolving a 429](compat-run.md#resolving-a-429).
+
+## 5. Report
+
+One message with:
+
+1. **State:** commit, plugin version, pinned DSH, target and its date.
+2. **Assessment:** the class from step 2, the packages compared and notes read, and what
+   remains unproven.
+3. **Verification:** the result of each check with its exit code, what was not run, and
+   the last daily live check. The default mode proves L1 and L2 on one model only.
+4. **Plan:** the files to change, the proposed plugin version, and which remaining steps
+   need the maintainer's approval.
+
+When asked only to evaluate, do not commit, tag, push or publish.
+
+## Check the official CLI payload
+
+Only after an observed admission refusal: `pnpm live:check` reports `refused`, or the daily
+issue says so. A newer CLI release alone needs no work.
 
 The anonymous gate admits a request by its content, not by version
-([protocol notes](protocol-notes.md)). The plugin matches the official CLI in five
-places, so a new CLI release can change what the gate expects. Run this step only after
-an observed admission refusal: `pnpm live:check` reports `refused`, or the daily issue
-says so ([ADR-0011](adr/0011-daily-live-check.md)). Otherwise record that the last daily
-check was answered and go to step 5; a newer CLI release alone needs no work.
+([protocol notes](protocol-notes.md)). The plugin matches the official CLI in the five
+signals tabled below.
 
 The plugin follows the **v2 line** (GitHub releases, npm `@opencode/cli`)
 ([ADR-0008](adr/0008-opencode-v2-as-payload-reference.md)). The v1 line no longer serves
@@ -130,83 +186,10 @@ Compare with the plugin:
 
 Then replay the captured tool set through the plugin's transport
 (`zenHttpsFetch` from `lib/zen-tls.js`) against the live endpoint. The replay sends
-real anonymous requests, so it needs the user's authorization like step 7; keep it to
+real anonymous requests, so it needs the user's authorization like any live run; keep it to
 a few requests, since an exhausted IP also refuses official clients. Classify each line:
 
 - **Unchanged:** same signals, replay admitted. Record the observation and stop.
-- **Changed:** align the plugin with the new capture in `src/zen-provider.ts` or
-  `src/zen-tls.ts`, raise `OPENCODE_CLI_VERSION`, and record the observation in the
-  protocol notes.
-
-## 5. Decide: code change, or pins and documentation only
-
-The plugin calls only the packages below. Compare the pinned version with the
-target by their published contents, not by release notes alone:
-
-```sh
-S=$(mktemp -d)   # unpack each tarball in its own empty directory
-for p in dsh-llm dsh-llm-pi-ai dsh-fs dsh-attachment dsh-credentials \
-         dsh-authorization dsh-launch-environment dsh-timeout dsh-brand \
-         dsh-util-values dsh-util-crypto dsh-typert-protocol; do
-  for v in <pinned> <target>; do
-    mkdir -p "$S/$p-$v" && (cd "$S/$p-$v" && npm pack "@deepseek-ai/$p@$v" --silent >/dev/null && tar xzf ./*.tgz)
-  done
-  echo "== $p"; diff -rq "$S/$p-<pinned>/package" "$S/$p-<target>/package" | grep -v 'package.json differ'
-done
-npm view @deepseek-ai/dsh-llm-pi-ai@<target> peerDependencies dependencies --json
-```
-
-Then classify the result:
-
-| Finding | Class | Meaning |
-|---|---|---|
-| Only `package.json` differs, and only in version fields | **Pins and docs** | Provider-facing contracts are unchanged. |
-| Release notes touch only UI, ACP or other areas the plugin does not use | **Pins and docs** (confirm in step 7) | Still needs the live compat run. |
-| Peer or dependency ranges changed (`cordis`, `schemastery`, `pi-ai`, loader) | **Pins and docs plus peer ranges** | Update `package.json` and the lockfile together. |
-| Any file in the packages above differs, or release notes mention providers, request context, tools, credentials or reasoning | **Code change likely** | Read the diff; find affected code and tests in `src/` and `tests/`; see [protocol notes](protocol-notes.md). |
-| A version-scoped behavior the plugin relies on (see the `AGENTS.md` rc.1/rc.2 note) | **Code change likely** | Check how the context reaches the provider before assuming compatibility. |
-
-"Pins and docs" is a hypothesis until the checks in steps 6 and 7 pass.
-
-## 6. Check the effect on the working tree
-
-Move to a branch, apply the pin changes listed in [release.md](release.md#only-when-dsh-compatibility-changes),
-and run `pnpm install` and `pnpm run check`. Expected: type check and tests pass.
-`tests/version-sync.test.mjs` fails until the plugin version row in both READMEs
-is bumped; that failure belongs to the release, not to DSH compatibility. Any other
-failure is a compatibility signal: report it with the test name.
-
-## 7. Run the live compat verification (only with authorization)
-
-Use the [default verification mode](compat-run.md#default-verification-mode): L0 on
-every free model, then L1 and L2 on one model.
-
-```sh
-pnpm compat --dsh <target> --l0-only --out .compat/<name>-l0-all
-pnpm compat --dsh <target> --model deepseek-v4.1-flash-free --tools --out .compat/<name>-l12-one
-```
-
-It sends real anonymous requests and consumes shared quota, so an Agent runs it
-only when the user has asked for it ([compat run](compat-run.md)). Read the exit
-code of each run as `AGENTS.md` defines it. Exit `2` is not a pass and not a plugin
-fault. Run full acceptance (`--tools` without `--model`) only when the maintainer
-asks.
-
-## 8. Report the plan
-
-Reply with one message that contains:
-
-1. **Current state:** local and remote SHAs, newest tag and Release, plugin
-   version, pinned DSH.
-2. **Official latest:** the DSH version npm's `latest` names and its date, and the last
-   daily live check's result. After a refusal, also what step 4 found.
-3. **Assessment:** the class from step 5, the evidence (which packages were
-   compared, which notes were read) and what remains unproven.
-4. **Verification:** results of `pnpm run check` and the compat run, with exit
-   code and per-layer outcome; state what was not run.
-5. **Plan:** the exact files to change, the proposed plugin version, whether code
-   changes are needed, and the remaining release steps from
-   [release.md](release.md). Mark which steps need the maintainer's approval.
-
-Do not commit, tag, push or publish while evaluating. Leave the evaluation branch
-for the maintainer to accept or discard.
+- **Changed:** align the plugin with the new capture in `src/zen-admission.ts`,
+  `src/zen-identity.ts` or `src/zen-tls.ts`, raise `OPENCODE_CLI_VERSION`, and record the
+  observation in the protocol notes.
