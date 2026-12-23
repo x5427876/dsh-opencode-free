@@ -1,0 +1,54 @@
+name: Finish release
+
+# npm cannot tell GitHub that a staged version was approved, so this looks once an hour
+# (ADR 0012). For each draft that release.yml made and npm now serves: push the annotated
+# tag, publish the GitHub Release, then run the release verification.
+
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-finish
+  cancel-in-progress: false
+
+jobs:
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          drafts="$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName')"
+          for tag in $drafts; do
+            version="${tag#v}"
+            sha="$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
+            if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "$tag: not drafted by release.yml, skipped."
+              continue
+            fi
+            status="$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/dsh-opencode-free/$version")"
+            if [ "$status" != 200 ]; then
+              echo "$tag: waiting for approval on npm (HTTP $status)."
+              continue
+            fi
+            if [ -z "$(git tag --list "$tag")" ]; then
+              git tag -a "$tag" "$sha" -m "$tag"
+              git push origin "refs/tags/$tag"
+            fi
+            gh release edit "$tag" --draft=false --latest --verify-tag
+            gh release download "$tag" --pattern '*.tgz' --dir "$RUNNER_TEMP/$tag"
+            node scripts/verify-release.mjs --version "$version" --commit "$sha" \
+              --asset "$RUNNER_TEMP/$tag/dsh-opencode-free-$version.tgz"
+          done

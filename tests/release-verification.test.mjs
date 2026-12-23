@@ -23,6 +23,7 @@ async function verify(t, change = () => {}) {
   const asset = join(root, 'dsh-opencode-free-0.3.4.tgz')
   assert.equal(spawnSync('tar', ['-czf', 'dsh-opencode-free-0.3.4.tgz', 'package/package.json'], { cwd: root }).status, 0)
   const digest = 'sha256:' + createHash('sha256').update(await readFile(asset)).digest('hex')
+  const integrity = 'sha512-' + createHash('sha512').update(await readFile(asset)).digest('base64')
   const responses = {
     [`${github}/git/ref/tags/v0.3.4`]: { body: { ref: 'refs/tags/v0.3.4', object: { type: 'tag', sha: tagObject } } },
     [`${github}/git/tags/${tagObject}`]: { body: { tag: 'v0.3.4', object: { type: 'commit', sha: commit } } },
@@ -31,7 +32,7 @@ async function verify(t, change = () => {}) {
       body: 'Requires DeepSeek Harness **0.2.1-alpha.3** exactly.\n\n## Install\nUse the package.',
       assets: [{ name: 'dsh-opencode-free-0.3.4.tgz', state: 'uploaded', digest }],
     } },
-    'https://registry.npmjs.org/dsh-opencode-free/0.3.4': { body: { name: 'dsh-opencode-free', version: '0.3.4' } },
+    'https://registry.npmjs.org/dsh-opencode-free/0.3.4': { body: { name: 'dsh-opencode-free', version: '0.3.4', dist: { integrity } } },
   }
   await change(responses, { root, asset })
   await writeFile(join(root, 'responses.json'), JSON.stringify(responses))
@@ -74,6 +75,7 @@ for (const [name, change, status, message] of [
   ['unknown asset hash', (r) => { r[`${github}/releases/tags/v0.3.4`].body.assets[0].digest = null }, 2, /digest unavailable/],
   ['unpublished npm version', (r) => { r['https://registry.npmjs.org/dsh-opencode-free/0.3.4'].status = 404 }, 1, /npm version: not found/],
   ['wrong npm version', (r) => { r['https://registry.npmjs.org/dsh-opencode-free/0.3.4'].body.version = '0.3.3' }, 1, /npm package\/version mismatch/],
+  ['different npm tarball', (r) => { r['https://registry.npmjs.org/dsh-opencode-free/0.3.4'].body.dist.integrity = 'sha512-other' }, 1, /different tarball/],
   ['registry outage', (r) => { r['https://registry.npmjs.org/dsh-opencode-free/0.3.4'].status = 503 }, 2, /npm version: HTTP 503/],
   ['GitHub authorization or rate limit', (r) => { r[`${github}/git/ref/tags/v0.3.4`] = { status: 403, body: { message: 'SECRET server diagnostic' } } }, 2, /GitHub tag: HTTP 403/],
   ['network failure', (r) => { r[`${github}/git/ref/tags/v0.3.4`].networkError = true }, 2, /network or timeout/],

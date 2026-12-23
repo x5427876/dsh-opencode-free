@@ -71,7 +71,7 @@ const links = { runUrl: 'https://run', repoUrl: 'https://repo', sha: 'abc' }
 const allPassed = Object.fromEntries(Object.keys(STEPS).map(step => [step, 0]))
 
 test('only a pull request that passed every step is marked verified', () => {
-  const body = codes => pullRequestBody({ version: '1.0.1', codes, logs: { check: 'boom', replay: 'fine' }, ...links })
+  const body = codes => pullRequestBody({ version: '1.0.1', plugin: '2.4.0', codes, logs: { check: 'boom', replay: 'fine' }, ...links })
   assert.ok(body(allPassed).includes(verifiedMarker('abc')))
   const failed = body({ install: 0, check: 1, replay: 0 })
   assert.ok(!failed.includes('verified on'))
