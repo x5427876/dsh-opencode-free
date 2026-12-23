@@ -54,6 +54,7 @@
     "test": "tsx --test tests/*.test.mjs",
     "check": "pnpm run check:docs && pnpm run typecheck && pnpm run test && pnpm pack --pack-destination .artifacts",
     "check:docs": "node scripts/check-doc-links.mjs",
+    "release:version": "node scripts/plugin-version.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "compat": "pnpm run build && node scripts/compat-run.mjs",
     "replay": "pnpm run build && node scripts/replay-run.mjs",

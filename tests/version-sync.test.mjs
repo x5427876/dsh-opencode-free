@@ -30,6 +30,11 @@ test('AGENTS.md says which DSH this release supports', async () => {
   assert.ok((await read('AGENTS.md')).includes(`only DeepSeek Harness \`${dsh}\``))
 })
 
+test('AGENTS.md installs this release', async () => {
+  const text = await read('AGENTS.md')
+  for (const form of [`\`v${v}\``, `dsh-opencode-free@${v}`, `dsh-opencode-free-${v}.tgz`]) assert.ok(text.includes(form), form)
+})
+
 test('docs/compat-run.md shows the pinned DSH in its example command', async () => {
   assert.ok((await read('docs/compat-run.md')).includes(`pnpm compat --dsh ${dsh}`))
 })

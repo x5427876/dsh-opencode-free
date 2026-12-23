@@ -25,7 +25,7 @@ const outcome = code => (code === undefined ? '未執行' : code === 0 ? '通過
 const details = (title, text) => ['', `<details><summary>${title}</summary>`, '', '```', text, '```', '</details>']
 const tail = text => text.trimEnd().split('\n').slice(-40).join('\n')
 
-export function pullRequestBody({ version, codes, logs, live, runUrl, repoUrl, sha }) {
+export function pullRequestBody({ version, plugin, codes, logs, live, runUrl, repoUrl, sha }) {
   const passed = Object.keys(STEPS).every(step => codes[step] === 0)
   return [
     `npm \`@deepseek-ai/dsh\` 的 \`latest\` 是 \`${version}\`，比目前的 pin 新。由[每日追蹤](${runUrl})產生。`,
@@ -35,7 +35,7 @@ export function pullRequestBody({ version, codes, logs, live, runUrl, repoUrl, s
     ...Object.entries(STEPS).map(([step, label]) => `| ${label} | ${outcome(codes[step])} |`),
     '',
     passed
-      ? `全部通過。合併前讀新版的 release notes 與 manifest（[release checklist](${repoUrl}/blob/main/docs/release.md)）；pi-ai 與 schemastery 範圍已跟 adapter 對齊，其他 peer 沒有自動調整。`
+      ? `全部通過。合併前讀新版的 release notes 與 manifest（[release checklist](${repoUrl}/blob/main/docs/release.md)）；pi-ai 與 schemastery 範圍已跟 adapter 對齊，其他 peer 沒有自動調整。\n\n**合併就會準備發佈插件 ${plugin}**：建立 Release 草稿並送到 npm 待核准區，你在 npm 用 2FA 核准後才公開。`
       : '還有步驟沒通過，先不要合併。每日追蹤會重跑，直到全部通過。',
     ...(live ? ['', '### 真實請求檢查', '', live.trimEnd()] : []),
     ...Object.keys(STEPS).filter(step => codes[step] !== undefined && codes[step] !== 0 && logs[step]).flatMap(step => details(`${step}.log（最後 40 行）`, tail(logs[step]))),
@@ -68,9 +68,9 @@ function main([kind, dir]) {
   const { RUN_URL: runUrl, REPO_URL: repoUrl, GITHUB_SHA: sha } = process.env
   if (kind === 'issue') return issueBody({ live: read('live.md'), runUrl, repoUrl })
   if (kind !== 'pr') throw new Error('usage: node scripts/track-report.mjs pr|issue <dir>')
-  const { version, ...codes } = JSON.parse(read('dsh.json'))
+  const { version, plugin, ...codes } = JSON.parse(read('dsh.json'))
   const logs = Object.fromEntries(Object.keys(STEPS).map(step => [step, read(`${step}.log`)]))
-  return pullRequestBody({ version, codes, logs, live: read('dsh-live.md'), runUrl, repoUrl, sha })
+  return pullRequestBody({ version, plugin, codes, logs, live: read('dsh-live.md'), runUrl, repoUrl, sha })
 }
 
 if (process.argv[1]?.endsWith('track-report.mjs')) console.log(main(process.argv.slice(2)))

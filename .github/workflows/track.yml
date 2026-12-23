@@ -71,7 +71,9 @@ jobs:
           VERSION: ${{ steps.latest.outputs.version }}
         run: |
           node scripts/dsh-bump.mjs "$VERSION"
-          codes="{\"version\":\"$VERSION\""
+          # Supporting another DSH version is a new minor release (standards R3).
+          node scripts/plugin-version.mjs minor
+          codes="{\"version\":\"$VERSION\",\"plugin\":\"$(node -p 'require("./package.json").version')\""
           failed=0
           run() {
             local name="$1" code=0; shift

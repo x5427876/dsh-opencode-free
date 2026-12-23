@@ -38,6 +38,7 @@ Installation and quick start live in the [project README](../README.md).
 - [0009: The anonymous path is best effort; a key is the stable paid alternative](adr/0009-anonymous-path-best-effort.md)
 - [0010: Exact DSH pin, tracking npm `latest` with an automated pull request](adr/0010-exact-pin-tracks-latest.md)
 - [0011: A daily live check on GitHub; the official CLI is compared only after a refusal](adr/0011-daily-live-check.md)
+- [0012: Merging a version change prepares the release; the maintainer approves it on npm](adr/0012-staged-release.md)
 
 ## Scope
 

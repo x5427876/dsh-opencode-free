@@ -1,38 +1,49 @@
 # Release checklist
 
 Use this for **every plugin release**, including patch releases without a DSH
-upgrade. Required policy: [R1–R5](standards.md#8-versioning-and-releases).
-A release is not complete when only the commit or tag has been pushed.
+upgrade. Required policy: [R1–R5](standards.md#8-versioning-and-releases); why it works
+this way: [ADR-0012](adr/0012-staged-release.md).
 
-A user request to publish a release covers the routine checklist below. Preparing
-files or updating these instructions alone does not authorize remote publication.
-Confirm the plugin version and release branch/commit first. Replacing an existing
-tag or asset requires explicit permission. The maintainer publishes to npm by
-hand; an Agent never runs `npm publish`.
+| Step | Who |
+| --- | --- |
+| 1. Merge a change that raises the plugin version | Maintainer |
+| 2. Check, pack, draft the GitHub Release, stage on npm | **Release** workflow |
+| 3. Review the draft and approve on npm with 2FA | Maintainer |
+| 4. Tag, publish the GitHub Release, verify | **Finish release** workflow |
 
-## 1. Update version and prepare release notes
+Nothing is public before step 3. An Agent never runs `npm publish`, `npm stage publish`
+or `npm stage approve`, and merges a version change only when the maintainer asks.
+Replacing an existing tag or asset requires explicit permission.
 
-- Choose the new plugin version under the project's versioning policy.
-- Update `package.json` `version`, both README install commands and the pinned DSH
-  in the requirements table, and the version/package/tarball pins in `AGENTS.md`.
-  Refresh the lockfile if affected; preserve unrelated work.
-- Prepare notes for the GitHub Release, the sole version-change record. Name the
-  plugin version and exact supported DSH version; summarize changes, verification,
-  and limits. Keep the notes in an ignored temporary file until publication,
-  rather than maintaining a second tracked changelog.
+## One-time npm setup
+
+On npmjs.com, open the package's **Settings → Trusted publishing** and add a GitHub
+Actions publisher: user `x5427876`, repository `dsh-opencode-free`, workflow filename
+`release.yml`, no environment. Allow `npm stage publish` only. npm does not check these
+values until the workflow uses them.
+
+A new publisher expires unless its first publish succeeds **within 2 days**, so add it
+right before the first release and approve that release within the 2 days. If it
+expired, delete it, add it again, and re-run the failed `stage` job.
+
+## 1. Raise the version
+
+`pnpm release:version patch|minor|major` updates `package.json`, both READMEs and
+`AGENTS.md`; R3 decides which one. The daily DSH pull request already includes a minor
+version. Merge only when CI is green and the user-facing documentation is current.
 
 ### Only when DSH compatibility changes
 
 `pnpm dsh:latest` prints `none` or `bump <version>` for npm's DSH `latest`
 ([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). The **Daily upstream check** workflow
 runs it and, on a new version, opens or updates one pull request that moves the pin
-with `scripts/dsh-bump.mjs` and reports `pnpm run check`, the offline replay and the
-live checks ([ADR-0011](adr/0011-daily-live-check.md)). The bump also sets each non-DSH
+with `scripts/dsh-bump.mjs`, raises the plugin's minor version, and reports
+`pnpm run check`, the offline replay and the live checks ([ADR-0011](adr/0011-daily-live-check.md)). The bump also sets each non-DSH
 peer the adapter depends on (pi-ai, schemastery) to the adapter's range. It needs the
 repository setting "Allow GitHub Actions to create and approve pull requests". That
 pull request is a candidate: the reading below and the remaining peers still need a
-person. When the pull request reports every step passed, its live results count for
-step 2.3 below as long as the packaged source has not changed since.
+person, and merging it prepares a release. When it reports every step passed, its live
+results count for step 2.2 below as long as the packaged source has not changed since.
 
 The same workflow asks Zen daily whether it still answers the plugin, and keeps one
 issue open while anything did not succeed. A new OpenCode CLI release is not a reason
@@ -45,70 +56,53 @@ gh release view dsh-v<dsh-version> -R deepseek-ai/deepseek-harness
 npm view @deepseek-ai/dsh-llm-pi-ai@<dsh-version> peerDependencies dependencies --json
 ```
 
-Update both exact DSH peer pins, the adapter's pi-ai peer range, affected peers
-and lockfile, and the host version in `src/index.ts`. Synchronize both READMEs,
-`AGENTS.md`, the example in `docs/compat-run.md`, and current compatibility prose. Each plugin release still
-supports exactly one DSH version; a plugin patch does not itself justify a host upgrade.
+To move the pin by hand, run `node scripts/dsh-bump.mjs <dsh-version>` and
+`pnpm install`, then check the remaining peers and current compatibility prose. Each
+plugin release still supports exactly one DSH version; a plugin patch does not itself
+justify a host upgrade.
 
-## 2. Verify the release candidate
+## 2. What the Release workflow does
 
-1. Run `pnpm run check` and `pnpm pack --dry-run`. Version-sync tests must pass.
-2. Check the actual `.artifacts/dsh-opencode-free-<plugin-version>.tgz`: expected
-   exports, declarations, client and patch files; no credentials or scratch data.
-   Verify it matches the release source and perform artifact-consumer checks
-   required by R2. A passing source build alone is not package verification.
-3. For a DSH upgrade, follow the [compat run guide](compat-run.md) with explicit
-   live-request authorization, in its
-   [default verification mode](compat-run.md#default-verification-mode) (L0 on every
-   free model, L1 and L2 on one model) unless the maintainer asks for full acceptance.
-   Do not commit run output (it is ignored): record the
-   exit code, per-layer outcome and official-list snapshot digest of each run in the release
-   notes. Report incomplete results honestly; release preparation does not authorize
-   quota consumption or turn an unfinished run into a pass.
-4. Commit the release changes and push the approved release branch. Confirm CI
-   passed for the exact release commit. Rebuild/recheck if packaged source changes.
+It starts when `package.json` changes on main and stops if npm, a GitHub Release or a
+draft already has that version.
 
-## 3. Push the annotated tag and publish GitHub Release
+1. Runs `pnpm run check` and the offline replay, and packs the tarball once.
+2. Sends no live request. For a DSH upgrade, use the pull request's results, or follow
+   the [compat run guide](compat-run.md) with explicit live-request authorization in its
+   [default verification mode](compat-run.md#default-verification-mode).
+3. Drafts the GitHub Release with that tarball and generated notes.
+4. Stages the same tarball on npm.
 
-Use the verified release commit, not an implicit current branch tip:
+If `stage` fails, fix the cause and choose **Re-run failed jobs**.
 
-```sh
-git tag -a v<plugin-version> <release-sha> -m v<plugin-version>
-git push origin refs/tags/v<plugin-version>
-gh release create v<plugin-version> .artifacts/dsh-opencode-free-<plugin-version>.tgz \
-  --repo x5427876/dsh-opencode-free --title v<plugin-version> \
-  --verify-tag --latest --notes-file <notes.md>
-```
+## 3. Review and approve
 
-For a prerelease, use `--prerelease` instead of `--latest`. If the tag or release
-already exists, inspect it and resume missing steps rather than force-overwriting
-or creating duplicates. Tag replacement requires separate approval.
+- Edit the draft on the [releases page](https://github.com/x5427876/dsh-opencode-free/releases).
+  Highlights come from commit titles. Keep the line `Supports DeepSeek Harness <version>`;
+  the verification needs it. Add live results and limits that the generated text lacks.
+  Leave out internal handoffs and publication-status reminders.
+- Approve the version in npm's **Staged Packages** tab, or with `npm stage list` and
+  `npm stage approve <stage-id>`.
 
-Write release notes with Highlights, Compatibility and limitations, Validation
-(commands, OS/profile, unverified scope), and Install.
-Attach the verified tarball and disclose incomplete live evidence. Keep README
-and GitHub Release text focused on shipped behavior, compatibility, and installation.
-Keep internal publication handoffs and temporary registry-status reminders in
-maintainer communications, not public release content. Check npm's actual state before describing availability; never infer it from a tag or assume
-it is pending. Review the result on the
-[releases page](https://github.com/x5427876/dsh-opencode-free/releases).
+To withdraw a version instead, reject it on npm and delete the draft. Do the same before
+preparing a newer version while an older one still waits. The same version can be
+prepared again by running **Release** by hand.
+
+If staging is unavailable, the maintainer can download the tarball from the draft and
+run `npm publish <tarball>`; step 4 then works the same way.
 
 ## 4. Completion gate
 
-Every item is required before reporting a release complete:
+**Finish release** checks once an hour, or when run by hand; a green run that published
+nothing means the version still waits. The release is complete when the run that
+published it is green, which proves:
 
-- [ ] Version declarations, install pins and compatibility documentation agree.
-- [ ] GitHub Release notes describe this version and its exact supported DSH;
-      release-history links point to GitHub Releases, not a separate local changelog.
-- [ ] Checks passed for the release source; limitations are stated in release notes.
-- [ ] The remote annotated `v<plugin-version>` tag resolves to the verified commit.
-- [ ] A published, non-draft GitHub Release exists for that tag with the intended
-      stable/prerelease status, notes, and uploaded tarball matching the local asset.
-- [ ] Actual npm availability was checked; installation instructions agree with it.
-      Public text contains no internal handoff or stale publication-status reminders.
+- The annotated `v<plugin-version>` tag resolves to the commit that was checked.
+- The GitHub Release is published with the exact supported DSH in its notes.
+- npm serves the same tarball as the GitHub Release.
 
-Verify remote state with the read-only command, using the exact tarball verified
-for publication (not a newly rebuilt candidate):
+**Finish release** runs this read-only command. To repeat it, download the tarball from
+the GitHub Release; a rebuilt one is not proof:
 
 ```sh
 pnpm verify:release --version <plugin-version> --commit <full-release-sha> \
@@ -116,17 +110,17 @@ pnpm verify:release --version <plugin-version> --commit <full-release-sha> \
 ```
 
 Requires Node and `tar`. The command reads the tarball's version and exact DSH pin,
-then queries public GitHub and npm metadata using anonymous GET requests. It checks
-the annotated tag's commit, published Release and stable/prerelease status, explicit
+then queries public GitHub and npm metadata using GET requests, anonymous unless
+`GH_TOKEN` is set. It checks the annotated tag's commit, published Release and
+stable/prerelease status, explicit
 `Supports DeepSeek Harness <version>` or `Requires DeepSeek Harness <version>` notes
-(Markdown emphasis accepted), and the attached tarball's SHA-256 against the local
-file. npm verification checks package/version metadata, not registry tarball content
-or installation. It does not validate CI or replace the artifact-consumer checks.
+(Markdown emphasis accepted), and both the attached tarball's SHA-256 and npm's recorded
+SHA-512 against the local file. It does not install the package or validate CI.
 
 Exit codes: `0` means these checks passed; `1` means a mismatch or a missing public
 tag, Release, asset, or npm version; `2` means verification could not finish (invalid
 inputs, unavailable digest, malformed metadata, network errors or API rate limits).
-No credentials, publishing, remote writes, DSH launches or inference requests are used.
+It publishes nothing, writes nothing remotely, and starts no DSH or inference request.
 This command is intentionally separate from `pnpm run check` and default CI.
 
 `pnpm check:docs` checks local Markdown destinations and heading anchors, including

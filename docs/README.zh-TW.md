@@ -36,6 +36,7 @@
 - [0009：匿名路徑盡力而為，自備 key 是穩定的付費替代](adr/0009-anonymous-path-best-effort.md)
 - [0010：精確 pin DSH，以自動 PR 追蹤 npm `latest`](adr/0010-exact-pin-tracks-latest.md)
 - [0011：每日在 GitHub 上做真實請求檢查，被拒才比對官方 CLI](adr/0011-daily-live-check.md)
+- [0012：合併版本變更就準備發佈，由維護者在 npm 核准](adr/0012-staged-release.md)
 
 ## 範圍
 

@@ -15,7 +15,12 @@ function refuse(message, exitCode = 1) {
 async function metadata(url, label) {
   let response
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json' } })
+    // Optional: runners share an IP whose anonymous GitHub quota may be used up.
+    const token = url.startsWith(`${github}/`) ? process.env.GH_TOKEN : undefined
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(15_000),
+      headers: { accept: 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    })
   } catch {
     refuse(`${label}: query failed (network or timeout); state is unverified.`, 2)
   }
@@ -73,7 +78,9 @@ async function main() {
   if (assets[0].digest !== digest) refuse('Release asset SHA-256 mismatch.')
   const npm = await metadata(`https://registry.npmjs.org/dsh-opencode-free/${version}`, 'npm version')
   if (npm.name !== 'dsh-opencode-free' || npm.version !== version) refuse('npm package/version mismatch.')
-  console.log(`Release ${tagName} verified: annotated tag ${commit.toLowerCase()}, DSH ${dsh}, asset SHA-256 matches; npm ${version} available (metadata only).`)
+  const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
+  if (npm.dist?.integrity !== integrity) refuse('npm serves a different tarball than the Release asset.')
+  console.log(`Release ${tagName} verified: annotated tag ${commit.toLowerCase()}, DSH ${dsh}, asset SHA-256 matches; npm ${version} available with the same tarball.`)
   console.log(`https://github.com/${repository}/releases/tag/${tagName}`)
 }
 

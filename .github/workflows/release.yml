@@ -1,0 +1,138 @@
+name: Release
+
+# Prepares a release when main names a plugin version that npm does not have (ADR 0012):
+# checks and packs it once, drafts the GitHub Release and puts the same tarball in npm's
+# staging area. Nothing is public until the maintainer approves it on npm with 2FA; then
+# release-finish.yml publishes the GitHub Release.
+#
+# npm's trusted publisher names this file, so renaming it breaks staging. If `stage`
+# fails, fix the cause and use "Re-run failed jobs": it stages the same tarball.
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Drafts are invisible to a read-only token.
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          status="$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/dsh-opencode-free/$version")"
+          case "$status" in
+            200) echo "::notice::$version is already on npm."; exit 0 ;;
+            404) ;;
+            *) echo "::error::npm answered HTTP $status for $version."; exit 1 ;;
+          esac
+          releases="$(gh release list --limit 100 --json tagName --jq '.[].tagName')"
+          if grep -qxF "v$version" <<< "$releases"; then
+            echo "::notice::v$version already has a GitHub Release or draft."
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Same setup as CI's replay job, without a cache that other workflows can write.
+      - uses: pnpm/setup@v1
+        with:
+          runtime: node@24.11.0
+          cache: false
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm replay --dsh "$(node -p "require('./package.json').peerDependencies['@deepseek-ai/dsh-llm']")"
+      - name: Collect the tarball and draft the notes
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir release
+          cp ".artifacts/dsh-opencode-free-$VERSION.tgz" release/
+          node scripts/release-notes.mjs > release/notes.md
+          cat release/notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 30
+
+  draft:
+    needs: [plan, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "release/dsh-opencode-free-$VERSION.tgz" --draft \
+            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file release/notes.md
+
+  # Holds the npm identity, so it runs nothing but npm itself.
+  stage:
+    needs: [plan, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      # Staged publishing needs npm >= 11.15; this Node bundles 11.21.3.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          npm stage publish "./release/dsh-opencode-free-$VERSION.tgz"
+          {
+            echo "## v$VERSION is waiting for approval"
+            echo
+            echo "1. Review the [draft notes]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases)."
+            echo "2. Approve it with 2FA in the **Staged Packages** tab on [npmjs.com](https://www.npmjs.com)."
+            echo
+            echo "The GitHub Release is published within about an hour after approval."
+          } >> "$GITHUB_STEP_SUMMARY"
