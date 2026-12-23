@@ -66,7 +66,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          git add -A -- . ':!install.log' ':!check.log' ':!replay.log' ':!.artifacts'
+          git add -A -- . ':!install.log' ':!check.log' ':!replay.log'
           git commit -q -m "chore: move the DSH pin to $VERSION"
           git push --force origin "$branch"
           lamp() { [ "$1" = 0 ] && echo "通過（exit 0）" || echo "失敗（exit $1）"; }
