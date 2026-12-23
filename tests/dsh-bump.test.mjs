@@ -8,7 +8,7 @@ import test from 'node:test'
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const script = join(repo, 'scripts/dsh-bump.mjs')
-const PINNED = ['package.json', 'README.md', 'README.zh-TW.md', 'AGENTS.md', 'docs/compat-run.md', 'src/index.ts']
+const PINNED = ['package.json', 'README.md', 'README.zh-TW.md', 'AGENTS.md', 'docs/compat-run.md']
 const HISTORY = 'docs/protocol-notes.md'
 const pin = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8')).peerDependencies['@deepseek-ai/dsh-llm']
 

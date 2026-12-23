@@ -21,7 +21,7 @@ import { DEFAULT_MODEL, isolatedCli, latestCli, officialBinary, officialFreeMode
 import { compareFingerprints, fingerprintOf } from './opencode-fingerprint.mjs'
 import { compare, parse } from './semver.mjs'
 
-const VERSION_SOURCE = 'src/zen-provider.ts'
+const VERSION_SOURCE = 'src/zen-identity.ts'
 const VERSION_CONSTANT = /export const OPENCODE_CLI_VERSION = "([^"]+)";/
 const BASELINE = 'docs/opencode-cli-baseline.json'
 /** The provider path the capture config sets; the official one is read from the model list. */

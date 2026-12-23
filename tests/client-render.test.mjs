@@ -427,10 +427,8 @@ test('a probe round paints the capsule, the counter and a badge per row', async 
       mid.texts.some((t) => t.includes('等待中')),
       'queued rows wait',
     )
-    // Capability badges stay on screen mid-round. They used to step aside and
-    // come back at the end, so every row lost its identity exactly while the
-    // reader waited to find out what it was — and came back looking different
-    // for reasons that had nothing to do with the model.
+    // Capability badges stay on screen mid-round, so a row keeps its identity while the reader
+    // waits.
     const rowLabels = (tree) =>
       [...walk(tree)].filter(
         (n) => n.tag === 'label' && String(n.props?.className).split(' ').includes('opf-row'),
@@ -628,13 +626,9 @@ test('a refused round accuses no model: grey rows, one banner, separate count', 
 })
 
 test('a re-confirmed death is not announced as a removal that just happened', async () => {
-  // The reported bug, verbatim from the 2026-09-30 03:31:17 round:
-  // `deepseek-v4-flash-free` had been judged dead four hours earlier (23:30:17)
-  // and had already left the list. The round re-asked it, upstream said the
-  // same thing, and the card filed that under "本轮下架" — telling the reader a
-  // model had just been taken away when nothing had changed since the night
-  // before. The backend now says which kind of dead it is; the card must keep
-  // the two apart.
+  // A model judged dead hours earlier has already left the list. When a round re-asks it and
+  // upstream says the same thing, nothing was just removed, so it must not be filed under
+  // "本轮下架". The backend says which kind of dead it is; the card must keep the two apart.
   const round = {
     running: false,
     total: 2,
@@ -738,12 +732,9 @@ test("a refused round names the upstream, never the reader's network", async () 
 })
 
 test('the untrusted-round note promises only what the code enforces', async () => {
-  // The round-level note used to end "模型显示保持不变" — a global claim about
-  // every model. What the catalogue actually enforces (src/catalog.ts) is
-  // narrower and specific: an inconclusive outcome writes no verdict, so THOSE
-  // models keep their visibility; a `dead` earned by sweeping both channels is
-  // still recorded inside the very same round. The note now says the enforced
-  // half, so it cannot be caught out by a mixed round.
+  // The round-level note claims only what `runProbeRound` (src/catalog-round.ts) enforces: an
+  // inconclusive outcome writes no verdict, so THOSE models keep their visibility, while a
+  // `dead` earned by sweeping both channels is still recorded in the very same round.
   const untrusted = { ...SNAPSHOT, probeInconclusive: true }
   const mounted = await renderCard({
     hidden: [],
@@ -872,10 +863,7 @@ test('a live round is followed: the pill counts down and rows report progress', 
       opening.texts.some((t) => t.includes('等待中')),
       'and the ones not asked yet are queued',
     )
-    // Capability badges stay put. A round used to take them away and hand them
-    // back, so every row lost its identity exactly while the reader waited to
-    // find out what it was, then came back looking different for reasons that
-    // had nothing to do with the model.
+    // Capability badges stay put for the whole round, so a row keeps its identity.
     assert.ok(
       opening.texts.some((t) => t.includes('视觉')),
       'the vision badge survives the round',
@@ -935,10 +923,9 @@ test('switched-on models are pinned to the top, each group still alphabetical', 
 })
 
 test('a model outside the round wears no probe badge at all', async () => {
-  // A round only asks about the models the user has switched ON. The panel used
-  // to call every untouched row "waiting", which promises a round that will
-  // never reach it — a model the user deliberately switched off was announced
-  // as queued. Only the server knows the round's scope, so it sends it.
+  // A round only asks about the models the user has switched ON. Calling every untouched row
+  // "waiting" would promise a round that never reaches it. Only the server knows the round's
+  // scope, so it sends it.
   const live = {
     running: true,
     total: 1,
@@ -1132,15 +1119,12 @@ test('a fetched list that names no free model reads as empty, not as unfetched',
 })
 
 test('the manual round closes on the poll, not on the POST that started it', async () => {
-  // The POST used to stay open for the whole round. It now answers as soon as
-  // the round is accepted, which moves two jobs onto the poll chain: noticing
-  // that the round ENDED, and releasing the busy button. The trap is the first
-  // poll — the host reports `running: false` until the round has actually
-  // started, and a client that reads that as "finished" ends the round it just
-  // asked for, freezing the progress area and leaving a live round invisible.
-  //
-  // Phases are set by the test rather than counted: how many reads land before
-  // an assertion is a property of the harness, not of the behaviour.
+  // The POST answers as soon as the round is accepted, so the poll chain has to notice that the
+  // round ENDED and release the busy button. The trap is the first poll: the host reports
+  // `running: false` until the round has actually started, and a client that reads that as
+  // "finished" ends the round it just asked for. Phases are set by the test rather than
+  // counted: how many reads land before an assertion is a property of the harness, not of the
+  // behaviour.
   const preRound = {
     running: false,
     total: 0,
@@ -1218,11 +1202,8 @@ test('the manual round closes on the poll, not on the POST that started it', asy
 })
 
 test('every palette colour meets WCAG AA against the card', async () => {
-  // Audit 2026-09-30: all 26 text colours were measured with the WCAG 2.1
-  // relative-luminance formula and NONE reached 4.5:1 — including the probe
-  // outcome badges and the "these models could not be measured" banner, i.e.
-  // exactly the dense, must-read part of the panel. Colours were darkened; this
-  // test exists so a future theme change cannot silently regress them.
+  // Every text colour must reach WCAG 2.1's 4.5:1 contrast, including the probe outcome badges
+  // and the "these models could not be measured" banner.
   const css = String(CSS_TEXT)
   const rules = [...css.matchAll(/\.(opf-[a-z-]+)\{[^}]*color:(#[0-9A-Fa-f]{6})/g)]
   assert.ok(rules.length > 20, `the palette is actually being read (${rules.length} rules)`)
@@ -1257,17 +1238,10 @@ test('every palette colour meets WCAG AA against the card', async () => {
 })
 
 test('unmounting mid-round stops the poll chain', async () => {
-  // Audit 2026-09-30: `pollTimer` / `pollActive` / `awaitingRound` were function
-  // body `var`s. Every render produced fresh ones, while the `useEffect([])`
-  // cleanup captured the FIRST render's copy — so unmounting cleared a variable
-  // that was always null, and the timer the click had actually created kept
-  // firing `GET /api/probe` every 800ms against a component that no longer
-  // existed. React 18 discards a setState on an unmounted tree without even a
-  // warning, so it produced no symptom at all.
-  //
-  // The old suite could not see this: every test disposed AFTER the round had
-  // finished, never while `running: true`. Mutating the cleanup into a no-op
-  // left 18/18 green.
+  // The poll timer must survive re-renders in refs: the `useEffect([])` cleanup captures the
+  // FIRST render's variables, so a plain `var` leaves the real timer polling `GET /api/probe`
+  // after unmount. React 18 discards the late setState without a warning, so only a card
+  // unmounted while `running: true` shows it.
   const live = {
     running: true,
     total: 2,
@@ -1293,9 +1267,9 @@ test('unmounting mid-round stops the poll chain', async () => {
   await mounted.fireTimers()
   assert.ok(probeGets > 0, 'the chain is running while the card is mounted')
 
-  // The card goes away mid-round — the case that used to leak. unmount() runs the
-  // useEffect cleanups (dispose() only restores the global stubs, and calling it
-  // while the chain is live would hand the chain the REAL setTimeout back).
+  // The card goes away mid-round. unmount() runs the useEffect cleanups (dispose() only
+  // restores the global stubs, and calling it while the chain is live would hand the chain the
+  // REAL setTimeout back).
   mounted.unmount()
   const atUnmount = probeGets
   await mounted.fireTimers()
@@ -1306,16 +1280,11 @@ test('unmounting mid-round stops the poll chain', async () => {
 })
 
 test('a watched automatic round re-reads the catalogue when it ends', async () => {
-  // The reload after a finished round used to run only for a round a click had
-  // awaited. An automatic round — the daily one, or the lazy read that starts
-  // one — left the card holding the metadata it loaded at mount: a stale "last
-  // probed" time and stale inconclusive wording, until the page was reopened
-  //.
-  //
-  // The card is mounted while the round is ALREADY running, which is how a page
-  // opened during the daily round meets it. The catalogue answers differently
-  // before and after the round ends, so what the card SHOWS is the evidence —
-  // counting requests would only measure this harness's own mount loop.
+  // The card reloads after any finished round, not only one a click awaited, or an automatic
+  // round would leave a stale "last probed" time on screen. The card is mounted while the round
+  // is ALREADY running, which is how a page opened during the daily round meets it. The
+  // catalogue answers differently before and after the round ends, so what the card SHOWS is
+  // the evidence; counting requests would only measure this harness's own mount loop.
   const live = {
     running: true,
     total: 3,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { probeModel, zenProvider } from '../src/zen-provider.ts'
+import { probeModel } from '../src/zen-probe.ts'
+import { zenProvider } from '../src/zen-provider.ts'
 
 // G1: debug output may name a credential's state, never its content, and an
 // upstream error payload contributes only allowlisted fields.

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isContextWindowExceededError } from '@deepseek-ai/dsh-llm'
 import { isContextOverflow } from '@earendil-works/pi-ai'
+import { createTransportRecorder } from '../src/zen-fetch.ts'
 import {
   CONTEXT_OVERFLOW_CLAUSE,
   appendContextOverflowClause,
-  createTransportRecorder,
   mapTransportErrorToGuidance,
-} from '../src/zen-provider.ts'
+} from '../src/zen-guidance.ts'
 
 // What Zen returns for a request over the window (issue #7).
 const GENERIC_REFUSAL =

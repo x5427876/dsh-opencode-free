@@ -130,7 +130,7 @@ OpenCode 有兩條發行線：v1（npm `opencode-ai`）與 v2（GitHub 發行，
 
 [dsh-opencode-free](../README.zh-TW.md) 會補上 `<env>` 區塊、以 v2 CLI 的形式宣告 `read` 與 `shell`
 工具、替兩個被擋的名稱加別名，並在 Node 下提供官方 CLI 的密碼套件清單。帶 key 的請求不改寫。
-實作在 [`src/zen-provider.ts`](../src/zen-provider.ts) 與 [`src/zen-tls.ts`](../src/zen-tls.ts)，
+實作在 [`src/zen-admission.ts`](../src/zen-admission.ts) 與 [`src/zen-tls.ts`](../src/zen-tls.ts)，
 工作筆記在[協定分析](protocol-notes.md)，插件仿照哪一條 CLI 線見
 [ADR-0008](adr/0008-opencode-v2-as-payload-reference.md)。
 

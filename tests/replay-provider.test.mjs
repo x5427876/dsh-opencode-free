@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  CONTEXT_OVERFLOW_CLAUSE,
-  ZEN_FAILURE_GUIDANCE,
-  zenProvider,
-} from '../src/zen-provider.ts'
+import { ZEN_FAILURE_GUIDANCE } from '../src/zen-failures.ts'
+import { CONTEXT_OVERFLOW_CLAUSE } from '../src/zen-guidance.ts'
+import { zenProvider } from '../src/zen-provider.ts'
 import {
   completionsToolCall,
   refusal,

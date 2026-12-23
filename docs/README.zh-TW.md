@@ -20,7 +20,7 @@
 | 理解請求調整方式 | [協定分析紀錄](protocol-notes.md) |
 | 修改目錄、身份或驗收政策 | 相關的 [ADR](#決策) |
 | 驗證真實 DSH 相容性 | [相容性驗證指南](compat-run.md)；實際請求須取得授權 |
-| 評估是否升級 DSH | [升級評估](upgrade-evaluation.md)（英文） |
+| 評估或升級 DSH | [升版流程](upgrade.md)（英文） |
 | 升級 DSH 或發布版本 | [發布檢查表](release.md) |
 | 處理 Issue | [GitHub 工作流程](agents/issue-tracker.md) |
 

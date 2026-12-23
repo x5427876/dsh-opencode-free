@@ -21,7 +21,7 @@ Installation and quick start live in the [project README](../README.md).
 | Understand request adaptation | [Protocol notes](protocol-notes.md) |
 | Change catalogue, identity, or acceptance policy | The relevant [ADR](#decisions) |
 | Verify real DSH compatibility | [Compat run](compat-run.md); live requests require authorization |
-| Evaluate a new DSH release | [Upgrade evaluation](upgrade-evaluation.md) |
+| Evaluate or adopt a new DSH release | [DSH upgrade](upgrade.md) |
 | Upgrade DSH or release | [Release checklist](release.md) |
 | Work on an issue | [GitHub workflow](agents/issue-tracker.md) |
 

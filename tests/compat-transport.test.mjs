@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getApiProvider, registerApiProvider } from '@earendil-works/pi-ai/compat'
-import { patchCompatDirectTransport, PROVIDER_ID } from '../src/zen-provider.ts'
+import { PROVIDER_ID } from '../src/zen-identity.ts'
+import { patchCompatDirectTransport } from '../src/zen-patches.ts'
 
 test('compat stream methods preserve delegation, binding, and reasoning options', async t => {
   const apis = ['openai-completions', 'openai-responses']

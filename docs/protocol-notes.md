@@ -26,9 +26,9 @@
   [identifier 實作](https://github.com/anomalyco/opencode/blob/733b2c627e5aec39cb33cc22373bdce33053ef2c/packages/schema/src/identifier.ts)
   使用時間與計數組成前綴，descending 取反後抽出 6 bytes，再加隨機尾段。
   僅符合 `ses_` 字元格式，不代表符合時間編碼。
-- **本插件對應：** [zen-provider.ts](../src/zen-provider.ts) 的 `BASE_URL`、
-  `sessionHeader()`、`applyAnonymousToolGate()` 與 `swapCompactionPrompt()`
-  分別負責端點、行程內 session 身份、匿名工具調整與摘要提示。
+- **本插件對應：** [zen-identity.ts](../src/zen-identity.ts) 的 `BASE_URL` 與 `sessionHeader()`、
+  [zen-admission.ts](../src/zen-admission.ts) 的 `applyAnonymousToolGate()` 與
+  [zen-compaction.ts](../src/zen-compaction.ts) 的 `swapCompactionPrompt()` 分別負責端點、行程內 session 身份、匿名工具調整與摘要提示。
   [index.ts](../src/index.ts) 負責 DSH adapter 註冊；工具仍由 DSH 執行。
 
 ## 已觀察到的上游行為

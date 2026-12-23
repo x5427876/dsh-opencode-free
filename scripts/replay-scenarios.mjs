@@ -4,7 +4,8 @@
 // Requires a built plugin (`pnpm run build`) for the shared wording constants.
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { CONTEXT_OVERFLOW_CLAUSE, ZEN_FAILURE_GUIDANCE } from '../lib/zen-provider.js'
+import { ZEN_FAILURE_GUIDANCE } from '../lib/zen-failures.js'
+import { CONTEXT_OVERFLOW_CLAUSE } from '../lib/zen-guidance.js'
 import {
   completionsText,
   completionsTextWithUsage,

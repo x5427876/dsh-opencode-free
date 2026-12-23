@@ -39,10 +39,6 @@ test('docs/compat-run.md shows the pinned DSH in its example command', async () 
   assert.ok((await read('docs/compat-run.md')).includes(`pnpm compat --dsh ${dsh}`))
 })
 
-test('src/index.ts header names the pinned DSH', async () => {
-  assert.ok((await read('src/index.ts')).includes(`bundle for \`${dsh}\``))
-})
-
 test('release history uses GitHub Releases instead of a local changelog', async () => {
   for (const file of ['README.md', 'README.zh-TW.md']) {
     const text = await read(file)

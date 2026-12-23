@@ -32,34 +32,8 @@ expired, delete it, add it again, and re-run the failed `stage` job.
 `AGENTS.md`; R3 decides which one. The daily DSH pull request already includes a minor
 version. Merge only when CI is green and the user-facing documentation is current.
 
-### Only when DSH compatibility changes
-
-`pnpm dsh:latest` prints `none` or `bump <version>` for npm's DSH `latest`
-([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). The **Daily upstream check** workflow
-runs it and, on a new version, opens or updates one pull request that moves the pin
-with `scripts/dsh-bump.mjs`, raises the plugin's minor version, and reports
-`pnpm run check`, the offline replay and the live checks ([ADR-0011](adr/0011-daily-live-check.md)). The bump also sets each non-DSH
-peer the adapter depends on (pi-ai, schemastery) to the adapter's range. It needs the
-repository setting "Allow GitHub Actions to create and approve pull requests". That
-pull request is a candidate: the reading below and the remaining peers still need a
-person, and merging it prepares a release. When it reports every step passed, its live
-results count for step 2.2 below as long as the packaged source has not changed since.
-
-The same workflow asks Zen daily whether it still answers the plugin, and keeps one
-issue open while anything did not succeed. A new OpenCode CLI release is not a reason
-to change or release the plugin; an observed admission refusal is.
-
-Inspect the target's release notes and exact package manifests, not moving master:
-
-```sh
-gh release view dsh-v<dsh-version> -R deepseek-ai/deepseek-harness
-npm view @deepseek-ai/dsh-llm-pi-ai@<dsh-version> peerDependencies dependencies --json
-```
-
-To move the pin by hand, run `node scripts/dsh-bump.mjs <dsh-version>` and
-`pnpm install`, then check the remaining peers and current compatibility prose. Each
-plugin release still supports exactly one DSH version; a plugin patch does not itself
-justify a host upgrade.
+A new DSH version comes first through the [DSH upgrade](upgrade.md); a plugin patch does
+not itself justify one.
 
 ## 2. What the Release workflow does
 
@@ -67,9 +41,8 @@ It starts when `package.json` changes on main and stops if npm, a GitHub Release
 draft already has that version.
 
 1. Runs `pnpm run check` and the offline replay, and packs the tarball once.
-2. Sends no live request. For a DSH upgrade, use the pull request's results, or follow
-   the [compat run guide](compat-run.md) with explicit live-request authorization in its
-   [default verification mode](compat-run.md#default-verification-mode).
+2. Sends no live request. For a DSH upgrade, the live results come from the
+   [upgrade's verification](upgrade.md#4-verify).
 3. Drafts the GitHub Release with that tarball and generated notes.
 4. Stages the same tarball on npm.
 

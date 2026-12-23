@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 
-const PINNED = ['package.json', 'README.md', 'README.zh-TW.md', 'AGENTS.md', 'docs/compat-run.md', 'src/index.ts']
+const PINNED = ['package.json', 'README.md', 'README.zh-TW.md', 'AGENTS.md', 'docs/compat-run.md']
 const ADAPTER = '@deepseek-ai/dsh-llm-pi-ai'
 const VERSION = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?$/i
 const USAGE = 'Usage: node scripts/dsh-bump.mjs <exact DSH version> [--adapter <manifest.json>]'

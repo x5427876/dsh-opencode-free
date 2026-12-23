@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getApiProvider, registerApiProvider } from '@earendil-works/pi-ai/compat'
-import { patchCompatDirectTransport } from '../src/zen-provider.ts'
+import { patchCompatDirectTransport } from '../src/zen-patches.ts'
 
 // G3: the compat patch replaces pi-ai's per-api registry entry, so unloading must
 // put the previous behaviour back, and only while that entry is still ours.
