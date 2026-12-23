@@ -246,6 +246,26 @@ User-Agent 形式與端點都相同；唯一差異是 `question` 的工具描述
 
 TLS 密碼套件這次沒有擷取。其他模型、`grep` 的實際呼叫與補位 `shell` 未測。
 
+#### 2.6.7 擷取與實測（2026-12-23）
+
+主請求指紋取自每日追蹤（linux-x64），和 2.6.6 比較。工具名稱與數量、標頭、請求欄位、`<env>` 欄位、
+User-Agent 形式與端點都相同；差異只在兩個工具：
+
+| 官方改動 | 插件 |
+|---|---|
+| `read` 的 `limit` 由 `minimum: 0` 改為 `exclusiveMinimum: 0` | 跟進；只用在宿主沒有 `read` 時的補位宣告 |
+| `execute` 的工具描述 | 插件不採用這個官方定義，不改 |
+
+匿名實測，macOS、單一出口 IP、`deepseek-v4.1-flash-free`：
+
+| 送出內容 | 結果 |
+|---|---|
+| 2.6.7 的 12 個官方工具，經插件的傳輸層送一次 | `200`，收到文字回覆 |
+| 跟進後的插件，`pnpm compat --dsh 0.3.0-rc.2 --model deepseek-v4.1-flash-free --tools` | L0、L1、L2（read、shell）通過（exit `0`） |
+
+L0 探測不帶宿主工具，送出的是補位 `read` 與 `shell`，所以包含新的 `limit`。沒有對照送出舊 schema，
+所以不能說舊 schema 會被擋。TLS 密碼套件這次沒有擷取。其他模型與 `grep` 的實際呼叫未測。
+
 ### 經官方 CLI 中繼（原型，未採用）
 
 用 `opencode serve` 承載 DSH 的工具往返，對真實 Zen 免費模型完成過一次，沒有被擋：
@@ -263,15 +283,15 @@ TLS 密碼套件這次沒有擷取。其他模型、`grep` 的實際呼叫與補
 
 ## 目前插件採取的調整
 
-- 以 OpenCode CLI 2.6.6 的端點、身份與追蹤標頭、時間編碼 session ID 與串流發出匿名請求；
+- 以 OpenCode CLI 2.6.7 的端點、身份與追蹤標頭、時間編碼 session ID 與串流發出匿名請求；
   同一 DSH session 在行程內保留身份，沒有持久登入。
 - 匿名請求將宿主的 `bash` 或 `pwsh` 呈現為 `shell`，並成對轉換 schema、歷史與回傳呼叫的
   工具名稱及 `file_path`／`path`、`timeoutMs`／`timeout` 參數。
 - 缺少 `read` 或 `shell` 時補上實質宣告與不可呼叫說明；這些補位工具沒有宿主執行能力。
   呼叫不存在的工具時，在交給 DSH 前拒絕；保留呼叫端明確指定的工具選擇。
-- 匿名請求的 `read`／`shell` 描述以 2.6.6 官方描述開頭，後接插件自己措辭的環境說明
+- 匿名請求的 `read`／`shell` 描述以 2.6.7 官方描述開頭，後接插件自己措辭的環境說明
   （純文字讀檔、shell 由宿主執行）；不送 DSH 的原始描述。補位工具使用官方參數 schema。
-- 匿名請求把 DSH 的 `edit`、`write`、`glob`、`grep`、`skill`、`web_fetch` 以 2.6.6 官方定義宣告
+- 匿名請求把 DSH 的 `edit`、`write`、`glob`、`grep`、`skill`、`web_fetch` 以 2.6.7 官方定義宣告
   （`web_fetch` 名為 `webfetch`），保留宿主的 `sandbox_permissions`、`justification`；
   歷史與回傳呼叫的參數成對轉換。宿主做不到的官方參數：`grep` 的 `literal`、`caseSensitive`
   改寫進 pattern，其餘（`hidden`、`limit`、`format`、`timeout`）不交給宿主。

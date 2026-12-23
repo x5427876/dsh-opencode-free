@@ -124,7 +124,7 @@ export function freeModels(): Model<Api>[] {
 export const PLUGIN_VERSION = "0.8.0";
 
 /** The OpenCode CLI release whose request format anonymous requests follow (ADR 0008). */
-export const OPENCODE_CLI_VERSION = "2.6.6";
+export const OPENCODE_CLI_VERSION = "2.6.7";
 /** The CLI's own form, with the plugin named at the end so upstream can tell the two apart. */
 export const OPENCODE_USER_AGENT = `opencode/latest/${OPENCODE_CLI_VERSION}/cli dsh-opencode-free/${PLUGIN_VERSION}`;
 export const OPENCODE_CLIENT = "cli";
@@ -668,7 +668,7 @@ function admissionTool(name: string) {
     parameters: { type: "object", properties: {
       path: { type: "string", description: "File or directory to read" },
       offset: { type: "integer", description: "The line or directory entry to start reading from (1-based)" },
-      limit: { type: "integer", minimum: 0, description: "The maximum number of lines or directory entries to read (defaults to and capped at 2000)" },
+      limit: { type: "integer", exclusiveMinimum: 0, description: "The maximum number of lines or directory entries to read (defaults to and capped at 2000)" },
     }, required: ["path"], additionalProperties: false },
   } : {
     name, description: `${opencodeShellDescription(DEFAULT_SHELL)}\n\n${SHELL_USAGE}\n\nUnavailable in this request. Do not call.`,
