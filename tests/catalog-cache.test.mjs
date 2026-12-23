@@ -60,9 +60,8 @@ test('readCache treats missing, corrupt and foreign-version files as no cache', 
 
 test('readCache gives a version 1 file its verdicts and nothing else', async () => {
   await withTempDir(async (dir) => {
-    // Written before the list became the source: a models.dev dictionary and its
-    // ETag belong to a source that no longer exists, but the verdicts and the
-    // last round's report are the user's history and survive the upgrade.
+    // A version 1 file's models and ETag came from another source and are dropped. Its verdicts
+    // and last report are the user's history and survive.
     const path = join(dir, 'v1.json')
     const lastRound = { total: 2, done: 2, results: { 'big-pickle': { status: 'ok', ms: 5 } }, targets: ['big-pickle'] }
     await writeFile(
@@ -128,11 +127,9 @@ test('a torn write is never observable, and no temp file is left behind', async 
       'the temp file is renamed away, not left behind',
     )
 
-    // The staging name must be unpredictable: it used to be the target path plus
-    // the pid, which another local user could pre-create as a symlink and have
-    // `writeFile` follow. Asserted as BEHAVIOUR — two concurrent writes must not
-    // collide on one name — not by reading the source, which legitimately
-    // mentions the old form in the comment explaining its removal.
+    // The staging name must be unpredictable: another local user could pre-create a guessable
+    // one as a symlink and have `writeFile` follow it. Asserted as behaviour: two concurrent
+    // writes must not collide on one name.
     const debrisBefore = (await readdir(dir)).filter((f) => f.endsWith('.tmp'))
     await Promise.all([
       writeCacheAtomic(path, { ...payload, fetchedAt: 2 }),

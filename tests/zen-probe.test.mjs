@@ -32,17 +32,11 @@ const okSse = [
 const sseReply = () => new Response(okSse, { headers: { 'Content-Type': 'text/event-stream' } })
 
 test('GUARD: the probe request carries the read+shell gate, streams, and asks for enough tokens', async () => {
-  // A tool-less probe 403s on EVERY model at the anonymous tier (measured
-  // 2026-09-27), so a probe that skipped the tools would report the whole
-  // catalogue dead.
+  // A tool-less probe 403s on EVERY model at the anonymous tier (measured 2026-09-27), so a
+  // probe that skipped the tools would report the whole catalogue dead.
   //
-  // The budget is PROBE_MAX_TOKENS (1024), not the 512 this comment used to
-  // claim. The value moved on 2026-09-30 after a live A/B (1024 vs 16, two runs
-  // in agreement): a smaller ceiling does not make the expensive models cheaper,
-  // it makes the two most expensive ones stop answering altogether. The old
-  // ">= 512" assertion below could not have noticed, because 1024 passes it —
-  // it is now an exact comparison against the constant, so a drift in either
-  // direction is caught.
+  // The budget is compared exactly with PROBE_MAX_TOKENS: a smaller ceiling makes the two most
+  // expensive models stop answering altogether (live A/B 2026-09-30, 1024 vs 16).
   const p = plugin.zenProvider(
     () => 'probe-session',
     () => undefined,
@@ -66,11 +60,8 @@ test('GUARD: the probe request carries the read+shell gate, streams, and asks fo
 })
 
 test('a live-shaped 403 refusal carries the marker that explains it', async () => {
-  // The seam the panel reads. The upstream body is the only place the three
-  // anonymous-gate conditions are distinguishable, and an `inconclusive` is
-  // never persisted — so before this, a refusal round left behind a code
-  // (`anon-gated`) that named none of them, and three rounds of diagnosis
-  // stalled on "which one was it?".
+  // The seam the panel reads. The upstream body is the only place the three anonymous-gate
+  // conditions are distinguishable, and an `inconclusive` is never persisted.
   const p = plugin.zenProvider(
     () => 'probe-session',
     () => undefined,
@@ -91,16 +82,10 @@ test('a live-shaped 403 refusal carries the marker that explains it', async () =
 })
 
 test('GUARD: the probe re-asserts its admission tools on the final payload', async () => {
-  // The failure this exists for. Measured 2026-09-30 inside the DSH host: the
-  // probe's outgoing body carried NO `tools`, and upstream answered
-  // `403 FreeTierError: "OpenCode's free tier can only be used from within
-  // OpenCode"` — the documented consequence of a tool-less request at this tier.
-  // The same code outside the host sent the
-  // tools and was admitted, so the loss happens between the context gate and
-  // the wire, somewhere this plugin does not own.
-  //
-  // The payload hook is the last boundary before the bytes leave, so the probe
-  // guarantees its own admission there instead of trusting four layers above it.
+  // Measured 2026-09-30 inside the DSH host: the probe's body reached the wire with NO `tools`,
+  // and upstream answered 403 FreeTierError. The loss happens in a layer this plugin does not
+  // own, so the probe guarantees its own admission in the payload hook, the last boundary
+  // before the bytes leave.
   const p = plugin.zenProvider(
     () => 'probe-session',
     () => undefined,
@@ -640,11 +625,9 @@ test('GUARD: every inconclusive outcome carries a code and a status the card can
 })
 
 test('a socket failure reports its cause instead of a bare "Connection error."', async () => {
-  // The chain this exists for, recorded live 2026-09-29: undici rejects, the
-  // OpenAI SDK flattens it to `APIConnectionError { message: 'Connection
-  // error.' }` and keeps the reason in `cause`, and pi-ai reads only
-  // `error.message`. Without the recorder the user saw those four words for
-  // 45 minutes with no way to act on them.
+  // Recorded live 2026-09-29: undici rejects, the OpenAI SDK flattens it to `APIConnectionError
+  // { message: 'Connection error.' }` and keeps the reason in `cause`, and pi-ai reads only
+  // `error.message`. Without the recorder the user sees only those four words.
   const socket = () => {
     const err = new TypeError('fetch failed')
     err.cause = Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' })

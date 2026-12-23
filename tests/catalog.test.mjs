@@ -440,12 +440,8 @@ test('GUARD: a warm start landing after a sync cannot resurrect the older list',
 
 // ── concurrency, atomicity and defensive parsing ───────────────────────────
 //
-// Each test below was written because deleting the corresponding line of
-// production code left every existing test green (mutation
-// pass). The defect they cover is not hypothetical: the
-// `runSingle` guard are the only things stopping a panel poll, a picker read
-// and a probe round from each spending their own request, and the atomic write
-// is the only thing standing between a crash and a silently truncated cache.
+// The `runSingle` guard is the only thing stopping a panel poll, a picker read and a probe
+// round from each spending their own request.
 
 test('a poll and a probe round share ONE list request', async () => {
   // `ensureFresh()` and `runProbeRound()` reach the list at the same time

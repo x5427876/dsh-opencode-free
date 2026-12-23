@@ -38,12 +38,8 @@ test('targets the pinned DSH contracts', async () => {
   const v = pkg.version
   const agentsDoc = await readFile(new URL('../AGENTS.md', import.meta.url), 'utf8')
   assert.ok(agentsDoc.includes(`v${v}`), `AGENTS.md pins v${v}`)
-  // The install guide must offer the version this package declares, from the
-  // registry the package is published to. It used to be the opposite assertion:
-  // a fork that is not on npm had to REFUSE the registry command, because
-  // `dsh-opencode-free@<version>` there resolves to someone else's build.
-  // Upstream, the registry command is the only correct install, so the invariant
-  // flips to its presence and to naming this exact version.
+  // The install guide must offer the version this package declares, from the registry the
+  // package is published to.
   assert.ok(
     /^\s*dsh plugin .*add\s+dsh-opencode-free@/m.test(agentsDoc),
     'AGENTS.md installs from the registry: `dsh plugin … add dsh-opencode-free@<version>`',
@@ -276,12 +272,9 @@ test('optional keys resolve config before env and send public when neither exist
 })
 
 test('a refusal names which of the three gate conditions answered', () => {
-  // Three rounds of diagnosis on the 2026-09-30 failures stalled on exactly one
-  // question: `anon-gated` folds FreeTierError / MissingSessionID / "only
-  // OpenCode" into one code, and an `inconclusive` is never persisted — so the
-  // body, the only place the answer exists, was gone before anyone could ask.
-  // The folded code stays (none of the three is a verdict about the model); the
-  // marker rides alongside it.
+  // `anon-gated` folds FreeTierError / MissingSessionID / "only OpenCode" into one code, and an
+  // `inconclusive` is never persisted, so the marker from the body has to ride alongside the
+  // code.
   const freetier =
     '{"type":"error","error":{"type":"FreeTierError","message":"OpenCode\'s free tier can only be used from within OpenCode"}}'
   const nosession = '{"type":"error","error":{"type":"MissingSessionID","message":"..."}}'

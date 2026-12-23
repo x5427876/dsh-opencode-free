@@ -125,8 +125,7 @@ test('a dead verdict is final: the model is never probed again', async () => {
     )
     assert.ok(!catalog.current().visible.includes('deepseek-v4-flash-free'))
 
-    // Still final after a re-sync and across a restart — including the case
-    // that used to resurrect it: `adopt` prunes verdicts for models the
+    // Still final after a re-sync and across a restart. `adopt` prunes verdicts for models the
     // catalogue lacks, so a dead model must NOT be dropped from `models`.
     const resynced = catalogWith({
       dir,
@@ -216,18 +215,14 @@ test('probeProgress tracks the round live: current, done/total and per-model res
       'dead counts as not-answered for the row',
     )
     assert.equal(end.results['deepseek-v4-flash-free'].ms, 0)
-    // A red row that cannot say WHY is the bug this field exists to prevent:
-    // the code is what the card turns into a word, and the status is what
-    // makes "gone (404)" different from "gone (401)".
+    // The code is what the card turns into a word, and the status is what makes "gone (404)"
+    // different from "gone (401)".
     assert.equal(end.results['deepseek-v4-flash-free'].code, 'dead')
     assert.equal(end.results['deepseek-v4-flash-free'].http, 404)
     // The verdicts (not the progress) are what persist.
     assert.ok(!catalog.current().visible.includes('deepseek-v4-flash-free'))
 
-    // `seen` collects one reading per model from INSIDE the round, and it used to
-    // be collected and never read — the only test whose stated job is "tracks
-    // the round live" gave up exactly where the live behaviour lives. These are
-    // the assertions that were missing.
+    // `seen` holds one reading per model, taken from inside the round.
     assert.equal(seen.length, DERIVED.length, 'one reading was taken per model, mid-round')
     assert.deepEqual(
       seen.map((s) => s.at),
@@ -543,21 +538,15 @@ test('D5 GUARD: an all-gated round leaves visibility unchanged and persists no v
 
 test('a MIXED round keeps the refusals and still records the death it earned', async () => {
   await withTempDir(async (dir) => {
-    // The 2026-09-30 03:31:17 round, in shape: one model answered, one came
-    // back `dead` after a full channel sweep, and nine were refused by the
-    // upstream gate in ~350ms. The D5 guard above only covers the all-gated
-    // round, which left the mixed case — the one that actually happens —
-    // unspecified, and it is the case that decides two things at once:
+    // A mixed round: one model answered, one came back `dead` after a full channel sweep, and
+    // nine were refused by the upstream gate.
     //
     // 1. The refusals must change nothing (D5 holds per model, not per round).
-    // 2. The `dead` MUST still be recorded, because "the tier refused nine
-    //    models" is not evidence against the tenth, and discarding a verdict
-    //    the sweep earned would silently keep a withdrawn model selectable.
+    // 2. The `dead` MUST still be recorded: nine refusals are not evidence against the tenth, and
+    //    discarding an earned verdict would keep a withdrawn model selectable.
     //
-    // So the round-level "untrustworthy" flag is a statement about the
-    // INCONCLUSIVE models only. The panel used to word it as a claim about
-    // every model ("模型显示保持不变"), which is not what the code enforces —
-    // this test is what makes the wording load-bearing.
+    // So the round-level "untrustworthy" flag is a statement about the inconclusive models
+    // only.
     const gate = { kind: 'inconclusive', reason: 'anon-gated (HTTP 403)', code: 'anon-gated', http: 403 }
     const verdicts = Object.fromEntries(DERIVED.map((id) => [id, gate]))
     verdicts['space-bunny-free'] = { kind: 'ok' }
@@ -652,12 +641,10 @@ test('re-confirming an old death removes nothing and is marked as such', async (
 
 test('a refusal round carries the gate marker through to the panel record', async () => {
   await withTempDir(async (dir) => {
-    // The seam between the transport and the card. `anon-gated` folds three
-    // upstream conditions together — correctly, since none of them is a verdict
-    // about the model — but they need three different repairs, and the body is
-    // the only place that fact exists. An `inconclusive` is never persisted, so
-    // without this the answer dies with the round: three rounds of diagnosis on
-    // the 2026-09-30 failures stalled on exactly that.
+    // The seam between the transport and the card. `anon-gated` folds three upstream conditions
+    // together, since none of them is a verdict about the model, but they need three different
+    // repairs and only the body tells them apart. An `inconclusive` is never persisted, so the
+    // round report has to carry it.
     const gated = {
       kind: 'inconclusive',
       reason: 'anon-gated（HTTP 403）',
@@ -680,11 +667,8 @@ test('a refusal round carries the gate marker through to the panel record', asyn
 
 test('a finished round report survives a restart', async () => {
   await withTempDir(async (dir) => {
-    // The progress area is the panel's report of the last round, and it used to
-    // live only in memory. Memory does not survive a restart, so a restarted
-    // host had nothing to adopt on mount and the progress area was simply
-    // blank — which reads as "the probe display is gone", and restarting made
-    // it worse rather than better. The report is persisted beside the verdicts.
+    // The progress area is the panel's report of the last round. It is persisted beside the
+    // verdicts, or a restarted host would show a blank area.
     const probe = recordingProber({
       'big-pickle': { kind: 'ok' },
       'space-bunny-free': { kind: 'ok' },
@@ -712,12 +696,9 @@ test('a finished round report survives a restart', async () => {
     )
     assert.equal(after.results['big-pickle'].status, 'ok', 'including the per-row verdict')
     assert.equal(after.results['deepseek-v4-flash-free'].code, 'dead', 'and the reason a row failed')
-    // The whole ROW, not just the fields the read path happens to mention. The
-    // write path and the read path were not inverses of each other: `removed`
-    // survived only in its `false` form, so a row that DID remove a model came
-    // back as "no removal claim" — and `isFreshRemoval` reads a missing
-    // `removed` as a fresh removal, which is the opposite of what happened
-    //.
+    // The whole row: the write path and the read path must be inverses. A `removed: true` lost
+    // on the way would read as "no removal claim", and `isFreshRemoval` treats a missing
+    // `removed` as a fresh removal.
     assert.deepEqual(
       after.results['deepseek-v4-flash-free'],
       before.results['deepseek-v4-flash-free'],
@@ -753,10 +734,8 @@ test('probing is a no-op without a prober, and never throws', async () => {
 test('runProbes allows one round per local day; forceProbes bypasses THAT gate but not the floor', async () => {
   await withTempDir(async (dir) => {
     const probe = recordingProber()
-    // 2026-09-29, and the "later" catalog below is 2026-09-30: the test is about
-    // a NEW LOCAL DAY, so the two rounds must straddle midnight. (Before the
-    // forced-probe floor existed, the first catalog used the default 1970 epoch
-    // clock and the day separation was accidental rather than stated.)
+    // 2026-09-29, and the "later" catalog below is 2026-09-30: the test is about a new local
+    // day, so the two rounds must straddle midnight.
     const morning = { t: new Date(2026, 8, 29, 9, 0, 0).getTime() }
     const catalog = await probedCatalog(dir, probe, morning)
     await catalog.runProbes()
@@ -784,7 +763,7 @@ test('the daily gate compares local calendar days, not a rolling 24 hours', asyn
   await withTempDir(async (dir) => {
     // Pinned deliberately: a rolling 24h window would allow a second round
     // 23h59m after the first. The other edge, 23:50 then 00:10, IS allowed,
-    // because those are different days — see probedToday() in catalog.ts.
+    // because those are different days — see probedToday() in catalog-round.ts.
     const probe = recordingProber()
     const catalog = await probedCatalog(dir, probe, { t: new Date(2026, 8, 29, 12, 0, 0).getTime() })
     await catalog.runProbes()
@@ -944,13 +923,8 @@ test('forceProbes refuses a second manual round inside the floor', async () => {
   })
 })
 
-// ── the rules lifted out of the container, tested without one ───────────────
-//
-// Each of these was a closure over mutable container state until the 2026-09-30
-// extraction, which means each could only be exercised by building a whole
-// Catalog, driving a round and reading the result — expensive, and unable to
-// reach the awkward inputs directly. Now they are plain functions of their
-// inputs, and the cases below are the ones a container cannot easily produce.
+// ── the pure rules, tested without a container ────────────────────────────── These cases are
+// the ones a container cannot easily produce.
 
 test('probedToday is a local-calendar-day question, not a rolling 24h one', () => {
   const at = (y, m, d, h = 0) => new Date(y, m - 1, d, h).getTime()

@@ -340,7 +340,7 @@ test('derived catalogue: new free entries appear, paid and unreadable ones drop 
     !getBuiltinModels('opencode').some((m) => m.id === 'orbit-otter-free'),
     'the derived-model fixture id must stay unknown to pi-ai',
   )
-  // The Zen identity guard (zen-provider.ts) captures the FIRST global fetch it
+  // The Zen identity guard (zen-patches.ts) captures the FIRST global fetch it
   // ever sees into `__dshOpenCodeFreeFetchOriginal` and delegates to it for
   // every later call, re-wrapping on each apply(). Swapping `globalThis.fetch`
   // after the first mount therefore cannot redirect the catalogue sync — the
@@ -510,12 +510,10 @@ test('GET on the probe route reports live progress without starting a round', as
 })
 
 test('the probe POST answers while the round is still running', async () => {
-  // A click on "Probe now" used to hold an HTTP request open for the whole
-  // round — one request per model, each able to burn its full 15s timeout.
-  // Nothing needed that: the progress endpoint already reports `running` live,
-  // and the panel already follows it. 202 says "accepted, not finished", and
-  // the round is handed back inside the response so a caller that never polls
-  // can still see that one started.
+  // "Probe now" must not hold its HTTP request open for the whole round: one request per model,
+  // each able to burn its full 15s timeout. 202 says "accepted, not finished", and the round is
+  // handed back inside the response so a caller that never polls can still see that one
+  // started.
   const host = mount({})
   try {
     const read = await callRoute(host, PROBE_ROUTE, 'POST', {

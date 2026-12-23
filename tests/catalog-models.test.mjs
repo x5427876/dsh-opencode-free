@@ -107,11 +107,9 @@ test('channelFor agrees with the opencode models pi-ai actually lists', () => {
 // ── capability alignment (the official list is the source for all four) ─────
 
 /**
- * pi-ai's own reader, used as the oracle: these tests assert the LEVELS A HOST
- * WILL OFFER, not just the shape of the map we hand it. The two differ —
- * `xhigh`/`max` are opt-in (absent ⇒ not offered) while the lower levels are
- * offered unless explicitly nulled — and getting that backwards is exactly the
- * bug this alignment fixes.
+ * pi-ai's own reader, used as the oracle: these tests assert the levels a host will offer, not
+ * just the shape of the map we hand it. The two differ: `xhigh`/`max` are opt-in (absent means
+ * not offered), while the lower levels are offered unless explicitly nulled.
  */
 const { getSupportedThinkingLevels, clampThinkingLevel } = await import('@earendil-works/pi-ai')
 

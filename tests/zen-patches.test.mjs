@@ -11,16 +11,10 @@ import {
 import { applyZenHeadersToNodeHeaders, patchNodeHttpForZen } from '../src/zen-patches.ts'
 
 test('every Zen-bound path sends the same identity header names', async () => {
-  // The set was written out in four places and a comment was
-  // the only thing holding them together. Upstream gates admission on exactly
-  // these headers, so one missed edit is a silent total 403 on the path that was
-  // missed — reported as "the anonymous tier refused", i.e. diagnosed backwards.
-  //
-  // Both remaining shapes are exercised through the SAME function the fetch guard
-  // calls, so the guard is covered too: the guard's job here is precisely to
-  // delegate, and the delegation is what this asserts. (It cannot be re-patched
-  // inside this file: apply() already installed it, and the pristine original is
-  // stashed on globalThis.)
+  // Upstream gates admission on exactly these headers, so one missing on any path is a silent
+  // total 403 there. Both remaining shapes are exercised through the SAME function the fetch
+  // guard calls, so the guard is covered too. (It cannot be re-patched inside this file:
+  // apply() already installed it, and the pristine original is stashed on globalThis.)
   const expected = new Set(ZEN_IDENTITY_HEADERS)
   assert.equal(expected.size, 11, 'the owned list is the full identity')
 
