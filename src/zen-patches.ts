@@ -1,3 +1,4 @@
+/** Process-wide patches that give requests outside the provider the same Zen identity. */
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { Api, FetchFunction, Model, StreamOptions } from "@earendil-works/pi-ai";
@@ -28,7 +29,7 @@ import { OPENCODE_TLS_CIPHERS, needsOpenCodeCiphers } from "./zen-tls.js";
 
 type CompatApiEntry = ReturnType<typeof getApiProvider>;
 
-/** Pristine compat entries, stashed on globalThis so reloads re-wrap the original. */
+/** Unpatched compat entries, on globalThis so a reload wraps the original, not a wrapper. */
 const COMPAT_ORIGINALS_KEY = "__dshOpenCodeFreeCompatOriginals";
 function compatOriginals(): Map<string, NonNullable<CompatApiEntry>> {
   const g = globalThis as Record<string, unknown>;
@@ -40,10 +41,9 @@ function compatOriginals(): Map<string, NonNullable<CompatApiEntry>> {
 }
 
 /**
- * Wraps pi-ai's registry entry for each supported api. The registry holds one
- * entry per api and re-wraps every registration, so the returned restore
- * registers the entry the patch replaced again, and only while the registry
- * still holds this patch's entry: a plugin that registered later keeps its own.
+ * Wrap pi-ai's registry entry for each supported api. Restoring puts the original back only
+ * while the registry still holds this patch's entry, so a plugin that registered later keeps
+ * its own.
  */
 export function patchCompatDirectTransport(getSessionId: SessionGetter = () => undefined): () => void {
   const stash = compatOriginals();
@@ -56,7 +56,7 @@ export function patchCompatDirectTransport(getSessionId: SessionGetter = () => u
     }
     const original = stash.get(api)!;
     const fallbackSession = randomUUID();
-    // No reasoning default here: compat omission means off for both methods.
+    // No reasoning default here: in compat, omission means off.
     const wrapStream = (stream: (...args: never[]) => unknown) => {
       const origStream = stream.bind(original);
       return (model: Model<Api>, context: never, options: StreamOptions) => {
@@ -104,12 +104,7 @@ export function patchCompatDirectTransport(getSessionId: SessionGetter = () => u
   };
 }
 
-/**
- * Last-resort guard: wrap global fetch so ANY in-process request to the Zen
- * base URL carries the free-tier identity, even paths that bypass both the
- * Models wrapper and the compat patch. Scoped strictly to BASE_URL; all other
- * hosts pass through untouched.
- */
+/** Where the unpatched global fetch is stashed. */
 const FETCH_GUARD_ORIGINAL_KEY = "__dshOpenCodeFreeFetchOriginal";
 
 function zenPath(input: unknown): string {
@@ -140,10 +135,11 @@ function isZenRequest(input: unknown): boolean {
 }
 
 /**
- * `zenTransport`, when given, carries Zen requests in place of the original
- * `fetch` (which still serves every other host). The inference gate refuses a
- * client whose TLS cipher list differs from the official CLI's, and Node's
- * global fetch cannot be told otherwise per request.
+ * Last resort: any in-process `fetch` to the Zen base URL carries the free-tier identity, even
+ * on paths that bypass the provider and the compat patch. Other hosts pass through.
+ *
+ * `zenTransport`, when given, carries the Zen requests: the gate refuses a client whose TLS
+ * cipher list differs from the official CLI's, and Node's fetch cannot change it per request.
  */
 export function patchGlobalFetchForZen(
   getSessionId: SessionGetter = () => undefined,
@@ -158,14 +154,9 @@ export function patchGlobalFetchForZen(
   const guarded = (async (input: unknown, init?: unknown) => {
     if (!isZenRequest(input)) return callOriginal(input, init);
     const rawInit = (init ?? {}) as Record<string, unknown>;
-    // The fallback below is scoped to the identity rewrite and NOTHING else.
-    // It used to wrap the whole body, so the inner `catch` that rethrows a
-    // network failure landed here too and the request went out a SECOND time
-    // with the un-rewritten `init` — no Authorization, no session — which the
-    // upstream answers 403 FreeTierError. A Wi-Fi blip then surfaced as "the
-    // anonymous tier refused us", destroying exactly the diagnosis
-    // createTransportRecorder/describeTransportCause exist to provide
-    //.
+    // Only building the identity may fall back to the original request. A network failure below
+    // must reach the caller: resending without the identity would turn it into a 403 "tier
+    // refused".
     let headers: Headers;
     try {
       headers = new Headers(input instanceof Request ? input.headers : undefined);
@@ -179,8 +170,6 @@ export function patchGlobalFetchForZen(
           : sessionHeader(getSessionId() ?? GUARD_FALLBACK_SESSION);
       applyZenIdentity(headers, { session, apiKey: ANONYMOUS_KEY });
     } catch {
-      // The identity could not be built. Send the request unchanged rather than
-      // crash the caller — but this is the ONLY case that falls back.
       return callOriginal(input, init);
     }
     debugLog(identitySummary(headers, "fetch"));
@@ -196,19 +185,12 @@ export function patchGlobalFetchForZen(
     }
   }) as typeof fetch;
   globalThis.fetch = guarded;
-  // Restore, so unloading the plugin does not leave the process permanently
-  // wrapped — including for other plugins and the host itself, which share this
-  // global. Idempotent: calling it twice is a no-op.
   return () => {
     if (globalThis.fetch === guarded) globalThis.fetch = original;
   };
 }
 
-/**
- * Same identity as the fetch guard, for callers that speak node:http/https
- * directly (axios / node-fetch style code in any extension or in-process MCP
- * tool). Other hosts pass through untouched.
- */
+/** Header shapes accepted by node:http/https, which axios and node-fetch style callers use. */
 export type NodeHeadersInit =
   Record<string, string | string[] | number | undefined> | [string, string][] | Headers | undefined;
 
@@ -259,8 +241,6 @@ export function applyZenHeadersToNodeHeaders(
   const existing = readNodeHeader(out, "x-opencode-session");
   const session =
     existing && ZEN_SESSION_PATTERN.test(existing) ? existing : sessionHeader(getSessionId() ?? GUARD_FALLBACK_SESSION);
-  // The SAME owner the fetch guard uses, driven through the node:http shape's
-  // set() helper — one list, one session id, every session header agreeing.
   const perSession = sessionIdentity(session);
   for (const name of ZEN_IDENTITY_HEADERS) {
     const want =
@@ -324,11 +304,7 @@ export function patchNodeHttpForZen(getSessionId: SessionGetter = () => undefine
     ["https", require("node:https")],
   ];
   const stash = nodeHttpStash();
-  // The pristine function behind each replacement, so unloading can put them
-  // back. `stash` alone is not enough: it keeps the originals for idempotence
-  // across reloads, but nothing ever wrote them back onto the module objects,
-  // so a disabled plugin left every node:http request in the process wrapped
-  //.
+  // What each replacement stands in for, so unloading can put it back.
   const replaced: Array<[NodeHttpModule, string, unknown, unknown]> = [];
   for (const [modName, mod] of targets) {
     for (const fnName of ["request", "get"]) {
@@ -360,12 +336,8 @@ export function patchNodeHttpForZen(getSessionId: SessionGetter = () => undefine
       replaced.push([mod, fnName, original, wrapped]);
     }
   }
-  // Restore, but only what is still OURS. This is the ownership check the
-  // fetch guard already makes one function above: a plugin that wrapped
-  // `http.request` after us is not ours to remove, and restoring over its head
-  // silently disabled it. It also makes repeated disposal a true no-op, and it
-  // fixes the reload order — an older patch's disposer used to strip the newer
-  // patch's wrapper and leave the process unwrapped.
+  // Restore only what is still ours: a plugin that wrapped `http.request` later keeps its
+  // wrapper.
   return () => {
     for (const [mod, fnName, original, wrapped] of replaced) {
       if (typeof original === "function" && mod[fnName] === wrapped) {

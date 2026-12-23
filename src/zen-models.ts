@@ -1,3 +1,4 @@
+/** pi-ai's builtin Zen records, carrying the plugin's identity. */
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { BASE_URL, PROVIDER_ID, STATIC_ZEN_HEADERS } from "./zen-identity.js";
@@ -5,11 +6,8 @@ import { BASE_URL, PROVIDER_ID, STATIC_ZEN_HEADERS } from "./zen-identity.js";
 export const SUPPORTED_APIS = new Set(["openai-responses", "openai-completions"]);
 
 /**
- * The pi-ai builtin free set, identity-mapped. Since the catalogue moved to
- * `catalog.ts` (Zen's own model list owns WHICH models are free), this is no
- * longer the source of truth and no longer a fallback list: it is the identity
- * `template` the derived records inherit from, and what a provider built
- * without a catalogue reports.
+ * The pi-ai builtin free set with the Zen identity: the source of the catalogue's template, and
+ * what a provider built without a catalogue offers.
  */
 export function builtinFreeModels(): Model<Api>[] {
   return getBuiltinModels("opencode")
@@ -18,13 +16,8 @@ export function builtinFreeModels(): Model<Api>[] {
       ...m,
       provider: PROVIDER_ID,
       baseUrl: BASE_URL,
-      // Static gate headers so side-channels that bypass zenProvider().stream()
-      // (e.g. direct compat `completeSimple`, which resolves auth +
-      // model.headers but never calls our requestOptions wrapper) still look
-      // like OpenCode. Dynamic per-request headers (x-opencode-session /
-      // x-opencode-request / Authorization) are added in requestOptions() for
-      // the main path; compat createClient merges model.headers then options
-      // headers, so these survive both paths.
+      // Paths that bypass the provider (compat `completeSimple`) read only auth and
+      // `model.headers`, so the static identity has to be here too.
       headers: {
         ...m.headers,
         ...STATIC_ZEN_HEADERS,
@@ -33,21 +26,9 @@ export function builtinFreeModels(): Model<Api>[] {
 }
 
 /**
- * The identity/field template `catalog.ts` clones onto every derived record.
- * It carries the Zen identity (provider/baseUrl/headers) so catalog.ts needs no
- * import from this module and no import cycle exists.
- *
- * The pin was `mimo-v2.5-free`, described as the most completely populated
- * builtin free record. pi-ai 0.87 renamed that record to
- * `mimo-v2.6-flash-free`, so from the 0.87 port onward the `find` matched
- * nothing and every caller fell through to its own fallback — on 2026-09-30
- * that was `builtinFreeModels()[0]`, i.e. `big-pickle`, a model Zen does not
- * serve at all. Nothing broke, and the reason is worth keeping in view: the
- * template only supplies IDENTITY, the channel comes from the list entry's
- * own declaration, and capability fields are read from that entry rather than
- * inherited. But a silently-unmatched pin is a trap for the next reader, so the
- * fallback lives here now — deterministic, and preferring a record the free
- * tier actually serves.
+ * The record every catalogue entry inherits its Zen identity from. Channel and capabilities
+ * come from the list entry, so any builtin free record works; these are preferred, in order,
+ * because pi-ai renames records between releases.
  */
 const TEMPLATE_IDS = ["mimo-v2.6-flash-free", "mimo-v2.5-free"] as const;
 
@@ -60,10 +41,7 @@ export function catalogTemplate(): Model<Api> | undefined {
   return models.find((model) => model.id.includes("-free"));
 }
 
-/**
- * pi-ai's builtin `id -> api` table: tier 1 of D6's channel inference, and the
- * only tier that knows a channel the published metadata cannot express.
- */
+/** pi-ai's builtin `id -> api` table, used when a list entry declares no channel. */
 export function builtinKnownApis(): Map<string, Api> {
   const known = new Map<string, Api>();
   for (const model of getBuiltinModels("opencode")) known.set(model.id, model.api);

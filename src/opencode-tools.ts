@@ -1,12 +1,9 @@
 /**
  * Host tools that anonymous requests declare in the official CLI's form.
  *
- * The inference gate refuses a tool set that looks too unlike OpenCode's, and
- * single edits to one host tool are not enough: with DSH's `edit`, `write`,
- * `glob`, `grep`, `skill` and `web_fetch` declared as the official 2.4.2
- * definitions (DSH-only tools left as they are) L1 is admitted; leaving any of
- * these as DSH declares them is refused (measured 2026-11-27, see
- * docs/protocol-notes.md). Each entry maps the official arguments back to the
+ * The gate refuses a tool set that looks too unlike OpenCode's: every tool below has to be
+ * declared as the official CLI declares it, while DSH-only tools may stay as they are
+ * (measured, see docs/protocol-notes.md). Each entry maps the official arguments back to the
  * host's, so DSH still executes its own tool.
  */
 

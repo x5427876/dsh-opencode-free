@@ -1,3 +1,4 @@
+/** Request context: the transcript shape providers read, and the compaction prompt swap. */
 import {
   type Context,
   getCurrentSystemPrompt,
@@ -7,10 +8,8 @@ import {
 import { debugLog } from "./zen-debug.js";
 
 /**
- * OpenCode's own compaction system prompt, byte-identical as shipped in the
- * CLI binary. Zen's anonymous free tier gates on it: Pi's own summarization
- * prompt gets 403 FreeTierError while this text passes with otherwise
- * identical requests.
+ * OpenCode's compaction system prompt, byte-identical to the CLI's. The anonymous tier refuses
+ * pi's own summarization prompt with 403 and admits this one in an otherwise identical request.
  */
 export const OPENCODE_SUMMARIZATION_PROMPT =
   "You are a context summarization agent. You are given a conversation between a user and an agent. Your goal is to produce a structured summary matching the format specified so another coding agent can continue the work.\n" +
@@ -22,25 +21,13 @@ const PI_SUMMARIZATION_MARKER = "context summarization";
 
 export type TranscriptMessage = Record<string, unknown> & { role?: unknown };
 
-/**
- * The shape pi-ai (0.87 and later) providers actually read. `toTranscript` used to declare
- * it as the caller's own `T`, so a caller that passed a legacy `Context` and
- * then read `.systemPrompt` off the result type-checked perfectly and got
- * `undefined` at run time — a type lie on the request path's front door
- *.
- */
+/** The only request shape a pi-ai provider reads: prompt and tools live in system messages. */
 export type TranscriptContext = ReturnType<typeof normalizeContext>;
 
 /**
- * Fold a legacy `Context` into the transcript pi-ai (0.87 and later) providers read;
- * a transcript passes through unchanged.
- *
- * The `T` return type is a deliberate fiction: the result is a
- * `TranscriptContext`, not the caller's type. It compiles because
- * `normalizeContext` returns one, and a caller that passes a `Context` and
- * then reads `.systemPrompt` off the result gets `undefined` — which is the
- * point. Only `normalizeContext()` output can reach a provider, so this is the
- * one function every entry point must go through.
+ * Fold a legacy `Context` into the transcript pi-ai providers read; a transcript passes through
+ * unchanged. Every entry point goes through this: a legacy `systemPrompt` or `tools` field that
+ * reaches a provider is silently ignored.
  */
 export function toTranscript<T>(context: T): T | TranscriptContext {
   if (!context || typeof context !== "object") return context;
@@ -50,11 +37,9 @@ export function toTranscript<T>(context: T): T | TranscriptContext {
 }
 
 /**
- * Swap Pi's compaction system prompt for OpenCode's byte-identical one when
- * sending anonymously to Zen. Handles the legacy `{ systemPrompt }` shape and
- * the transcript shape (the prompt lives in system messages). Only short
- * standalone prompts containing the marker are rewritten — never conversation
- * content, requests with tools, or keyed requests.
+ * Swap pi's compaction system prompt for OpenCode's on anonymous requests. Only a short,
+ * standalone summarization prompt is rewritten: never conversation content, a request with
+ * tools, or a keyed request.
  */
 export function swapCompactionPrompt<T>(context: T, apiKey: unknown): T {
   const key = typeof apiKey === "string" && apiKey.trim() ? apiKey : "public";
@@ -62,15 +47,8 @@ export function swapCompactionPrompt<T>(context: T, apiKey: unknown): T {
   if (!context || typeof context !== "object") return context;
   const sys = (context as { systemPrompt?: unknown }).systemPrompt;
   if (typeof sys === "string") {
-    // Anchored, not substring. "Contains the phrase" also matched a user
-    // prompt that merely MENTIONED context summarization, and the whole prompt
-    // was then replaced — no log, no warning, and only on the anonymous path,
-    // so attaching a key silently "fixed" it. Verified 2026-09-30: a
-    // 93-character custom prompt containing the phrase came back as OpenCode
-    // compression-agent instructions.
+    // Anchored: a user prompt that merely mentions context summarization must survive.
     if (sys.length > 2000 || !/^you are a context summarization/i.test(sys.trim())) return context;
-    // And never when the caller has real tools — the guard the transcript
-    // branch below already applies.
     const msgs = (context as { messages?: unknown }).messages;
     if (Array.isArray(msgs) && getCurrentTools(msgs as Parameters<typeof getCurrentTools>[0]).length > 0)
       return context;
@@ -80,10 +58,7 @@ export function swapCompactionPrompt<T>(context: T, apiKey: unknown): T {
   if (!Array.isArray(msgs)) return context;
   const transcript = msgs as Parameters<typeof getCurrentSystemPrompt>[0];
   const prompt = getCurrentSystemPrompt(transcript);
-  // Two bail-outs the legacy branch never had, and they narrow behaviour on the
-  // LIVE path (this branch is the one that runs, since `toTranscript` clears
-  // `systemPrompt` before we get here). A decline that looks identical to a
-  // swap is the failure mode worth being able to see, so it says so.
+  // A declined swap looks exactly like a swap from outside, so say so in the debug log.
   if (prompt && prompt.length <= 2000 && prompt.toLowerCase().includes(PI_SUMMARIZATION_MARKER)) {
     const skipped =
       getCurrentTools(transcript).length > 0 ||

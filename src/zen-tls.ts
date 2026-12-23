@@ -1,3 +1,4 @@
+/** A fetch that offers the TLS cipher list the gate expects. */
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";

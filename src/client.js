@@ -210,11 +210,8 @@ window.__ModuleLoader__.load({
 			};
 		}
 
-		// ── styles (opf- prefixed) ────────────────────────────────────────────
-		//
-		// Apple-card look from the approved mock: literal palette, self-contained
-		// white card so it reads the same on any host theme. Class names stay
-		// opf- namespaced so they cannot collide with the host page.
+		// A self-contained white card, so it reads the same on any host theme. Class names are
+		// opf- prefixed so they cannot collide with the host page.
 
 		var STYLE_ID = "dsh-opencode-free-style";
 
@@ -326,12 +323,8 @@ window.__ModuleLoader__.load({
 			}
 		}
 
-		// ── inline artwork (the mock's own icons, hand-copied) ────────────────
-		//
-		// The host's icon set has no refresh/magnifier/eye/star that match the
-		// approved mock, and the client bundle may only require react plus the
-		// ui primitives — so the four glyphs ship here as static SVG. They use
-		// currentColor throughout and inherit their size from CSS.
+		// The host's icon set lacks these glyphs and the bundle may only require react and the
+		// ui primitives, so they ship here as static SVG.
 
 		function svgIcon(paths, strokeWidth) {
 			var attrs = strokeWidth === 0
@@ -489,19 +482,12 @@ window.__ModuleLoader__.load({
 				unclassified: typeof payload.unclassified === "number" && isFinite(payload.unclassified) && payload.unclassified > 0
 					? Math.floor(payload.unclassified)
 					: 0
-				// No `probe` key, and that is deliberate: the host answered the probe
-				// POST with the SAME catalogPayload() the GET route uses, and it has
-				// never carried progress. The 202 POST exists so a click does not
-				// block for minutes; live progress belongs to the GET endpoint
-				// alone. Reading a field nobody sends only teaches the next reader
-				// that it does.
+				// Round progress is not part of this payload; it has its own GET endpoint.
 			};
 		}
 
-		// Every request carries a deadline. Without one, a host that accepts the
-		// connection and then goes quiet leaves the promise pending forever, so
-		// setBusy(false) / setProbing(false) never run and BOTH toolbar buttons stay
-		// disabled until the page is reloaded.
+		// Every request carries a deadline: a host that accepts the connection and goes quiet
+		// would otherwise leave both toolbar buttons disabled until a reload.
 		var REQUEST_TIMEOUT_MS = 20000;
 		function getJSON(url, options) {
 			var merged = Object.assign({}, options);
@@ -550,13 +536,8 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
-		 * POST a manual probe run (the host asks every catalogue model, in
-		 * order, whether it still answers) and resolve with the snapshot it
-		 * returns.
-		 *
-		 * Distinct from refreshCatalog() on purpose: a FAILED probe must not
-		 * clobber a perfectly good list, so a null here means "no answer", not
-		 * "empty catalogue". The caller keeps what it is showing.
+		 * POST a manual probe run. Null means "no answer", not "empty catalogue": a failed
+		 * probe must not clobber the list on screen.
 		 */
 		function probeCatalog() {
 			if (typeof fetch !== "function") return Promise.resolve(null);
@@ -574,14 +555,7 @@ window.__ModuleLoader__.load({
 			}
 		}
 
-		/**
-		 * One progress reading, normalised. Null when the payload is not one.
-		 *
-		 * Shared by the GET and by the probe POST, which now answers as soon as
-		 * the round is accepted and carries its own reading — two copies of this
-		 * normaliser would be two places for the `removed`/`marker`/`targets`
-		 * traps to reappear in.
-		 */
+		/** One progress reading, normalised. Null when the payload is not one. */
 		function readProgress(payload) {
 			if (payload === null || typeof payload !== "object") return null;
 			return {
@@ -590,12 +564,8 @@ window.__ModuleLoader__.load({
 				done: typeof payload.done === "number" ? payload.done : 0,
 				current: typeof payload.current === "string" ? payload.current : null,
 				results: payload.results !== null && typeof payload.results === "object" ? payload.results : {},
-				// The round's scope. This normaliser copies field by
-				// field, so anything the host starts sending that is
-				// not listed here is dropped silently — the same trap
-				// `removed` and `marker` walked into. A missing entry
-				// leaves `targets` null, which the renderer reads as
-				// "older host, assume everything is in scope".
+				// Fields are copied one by one, so a new host field has to be added here.
+				// Without `targets` (an older host) every model counts as in scope.
 				targets: Array.isArray(payload.targets)
 					? payload.targets.filter((id) => typeof id === "string")
 					: null,
@@ -620,10 +590,8 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
-		 * Human wording for a probe failure. `code` is the machine half the
-		 * host sends; the card owns the sentence, so a Chinese diagnostic
-		 * never has to ship to an English reader. An unrecognized code falls
-		 * back to the plain "failed" rather than a blank badge.
+		 * The wording for a probe failure. The host sends only a code, so the text follows the
+		 * reader's language; an unknown code reads "failed".
 		 */
 		var FAILURE_WORDS = {
 			"dead": "reason.dead",
@@ -644,11 +612,8 @@ window.__ModuleLoader__.load({
 		var GONE_CODES = { "dead": true, "not-listed": true };
 
 		/**
-		 * Failure codes that say nothing about the model. The tier refused, the
-		 * quota was gone, or the key was rejected — the same answer every
-		 * channel would have given. Painting these red on a row reads as "this
-		 * model is bad" when the round actually learned nothing about it, which
-		 * is exactly how a working model ends up wearing a failure badge.
+		 * Failure codes that say nothing about the model: the tier refused, the quota was gone,
+		 * or the key was rejected. Never painted red on a row.
 		 */
 		var CALLER_CODES = { "anon-gated": true, "unresolved-429": true, "quota-exhausted": true, "bad-key": true };
 
@@ -660,28 +625,16 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
-		 * Whether a gone-code verdict is what took the model out of the list in
-		 * THIS round.
-		 *
-		 * A model already judged dead was removed by an earlier round; re-asking
-		 * it and re-confirming the answer changes nothing, and counting that as a
-		 * removal reports a change the round never made — the reader is told a
-		 * model disappeared just now, when it disappeared hours ago. The
-		 * backend says which it was; a result with no `removed` field comes from
-		 * a backend that does not, and is read as a removal, which is exactly
-		 * what that backend's own panel did.
+		 * Whether this round took the model out of the list, as opposed to re-confirming an
+		 * earlier removal. Older hosts send no `removed` field, which reads as a removal.
 		 */
 		function isFreshRemoval(entry) {
 			return GONE_CODES[entry.code] === true && entry.removed !== false;
 		}
 
 		/**
-		 * Which of the three anonymous-gate markers the upstream body carried.
-		 * `anon-gated` folds them together on purpose — none of them is a verdict
-		 * about the model — but they are three different upstream conditions, and
-		 * a reader who only sees "匿名层被拒" cannot tell an exhausted tier from a
-		 * header the request failed to carry. The body is the only place that
-		 * fact exists, so the round carries it here.
+		 * Which anonymous-gate marker the refusal carried. `anon-gated` folds three different
+		 * upstream conditions together, and the reader's next step depends on which.
 		 */
 		var GATE_MARKERS = {
 			"FreeTierError": "marker.freetier",
@@ -753,9 +706,7 @@ window.__ModuleLoader__.load({
 			var probeError = probeErrorState[0];
 			var setProbeError = probeErrorState[1];
 
-			/* Live round progress, polled while the probe POST is in flight.
-			   Null means "no reading yet" — the pill and the row badges only
-			   render once the first poll lands. */
+			/* Round progress; null until the first reading lands. */
 			var progressState = useState(null);
 			var progress = progressState[0];
 			var setProgress = progressState[1];
@@ -788,46 +739,24 @@ window.__ModuleLoader__.load({
 				});
 			}
 
-			/* A null answer means the host did not answer, NOT an empty
-			   catalogue: keep the rows on screen and offer the retry.
-			   While the POST is in flight the progress endpoint is polled, so
-			   the pill and the per-row badges track the round live. When the
-			   POST answers, polling stops but the LAST reading is kept: the
-			   finished round's tally and per-row reasons stay on screen (with
-			   the capability badges back beside them) until the next round
-			   replaces them. Wiping the reading here is what made a finished
-			   probe look like nothing ever happened. */
+			/* A null answer means the host did not answer, not an empty catalogue: the rows
+			   stay. The last reading is kept after a round, until the next one replaces it. */
 			var PROGRESS_POLL_MS = 800;
-			/* How long a requested round may stay unpublished before the card stops
-			   believing it. The gate is one cheap GET; anything past this is a backend
-			   that is not going to start, and holding the poll open on it would leave
-			   the button busy for ever. */
+			/* How long to wait for a requested round to appear before giving up on it, so a
+			   host that never starts one cannot leave the button busy. */
 			var AWAIT_GRACE_MS = 30_000;
 			var pollRef = React.useRef({
 				timer: null,
 				active: false,
 				awaiting: false,
 				since: 0,
-				/* The most recent reading adopted, and the `startedAt` of the round that
-					   was on screen when a round was REQUESTED. Every round is stamped, so
-					   the second is what separates "the round I asked for is not out yet"
-					   from "it just finished". */
+				/* The last adopted reading, and the `startedAt` on screen when a round was
+				   requested: it tells "not started yet" from "just finished". */
 				last: null,
 				saw: null,
 			});
-			/* Whether the card is following a round, as a mutable flag rather
-			   than the `probing` state. The poll timer outlives the render that
-			   created it, and that render's `probing` is still the value from
-			   BEFORE the click — so guarding on it killed the chain after one
-			   tick and the live progress never appeared, leaving only the final
-			   report the POST reads back. Same lesson as pollTimer: the timer
+			/* The poll state lives in a ref: a timer outlives the render that created it and
 			   must not close over render state. */
-			// Read through the ref, never the render-scope copy. See pollRef.
-			/* A manual round is in flight and the poll chain is responsible for
-			   closing it. Separate from `pollActive` because a pre-round reading
-			   (`running: false` before the round has started) must not be read as
-			   its end. */
-			// Read through the ref, never the render-scope copy. See pollRef.
 
 			function stopPolling() {
 				var timer = pollRef.current.timer;
@@ -845,13 +774,8 @@ window.__ModuleLoader__.load({
 					pollRef.current.timer = null;
 					if (!pollRef.current.active) return;
 					loadProgress().then(function (next) {
-						/* A real reading goes through `adopt`, which is what
-						   decides whether the round is over. Routing it back to
-						   `startPolling` instead would keep the pill moving but
-						   never let anything see the end — the chain would poll a
-						   finished round forever and the busy button would outlive
-						   it. A FAILED read is not a reading, so it re-arms and
-						   tries again rather than ending the chain. */
+						/* `adopt` decides whether the round is over. A failed read is not a
+						   reading, so it only re-arms the timer. */
 						if (next === null) {
 							startPolling(null);
 							return;
@@ -861,15 +785,9 @@ window.__ModuleLoader__.load({
 				}, PROGRESS_POLL_MS);
 			}
 
-			/* Adopt a reading: a live one starts/keeps the poll, a finished one
-			   is retained as the resting report. `running: false` with results
-			   is a completed round, not an absence of one.
-
-			   The finished branch is also where a MANUAL round closes, because
-			   the POST no longer waits for it — it answers while the round is
-			   still starting, so the poll chain is the only thing that can
-			   observe the end. Without this the busy button would outlive the
-			   round and the card would keep showing the previous verdict. */
+			/* Adopt a reading: a live one keeps the poll going, a finished one stays as the
+			   report. This is also where a manual round ends, because the POST answers when the
+			   round is accepted, not when it is done. */
 			function adopt(reading) {
 				if (reading === null) return;
 				pollRef.current.last = reading;
@@ -879,33 +797,18 @@ window.__ModuleLoader__.load({
 					startPolling(reading);
 					return;
 				}
-				// Whether this card was WATCHING this round, or is only looking
-				// at a report that was already on disk when the page opened.
+				// Whether this card watched the round, or only found a finished report on
+				// opening.
 				var followed = pollRef.current.active;
-				/* A finished reading while we are STILL waiting for the round this
-					   card asked for is not that round finishing. The backend publishes
-					   `running: true` only after the Zen catalogue gate answers, and that
-					   gate costs one cheap GET — so a round slower than the poll interval
-					   hands us the PREVIOUS round's report, which reads as complete.
-					   Consuming `awaiting` there ended the chain one tick early: the
-					   button came back, the panel settled, and the round that really did
-					   start was never seen. Keep waiting — bounded, so
-					   a backend that never starts the round cannot hold the poll open. */
+				/* The host publishes `running: true` only after it has re-read the model list,
+				   so an early poll still returns the previous round's report. Its `startedAt`
+				   gives it away: keep waiting, up to the grace period. */
 				if (
 					pollRef.current.awaiting &&
-					/* `startedAt` is what says whether this finished report IS the round
-						   asked for. A finished reading whose stamp still matches the one on
-						   screen when the button was pressed is the PREVIOUS round — ours has
-						   not been published yet. Without an identity the two are
-						   indistinguishable, and consuming `awaiting` on the earlier one is
-						   what ended the chain a tick early. */
 					reading.startedAt === pollRef.current.saw &&
 					Date.now() - pollRef.current.since < AWAIT_GRACE_MS
 				) {
-					/* `null`, deliberately: re-arming with the previous round's report
-						   would paint a finished report under a busy button, which is the
-						   confusion this branch exists to avoid. The click already cleared the
-						   progress area; the real reading repaints it when it arrives. */
+					/* Null, so the previous report is not painted under a busy button. */
 					startPolling(null);
 					return;
 				}
@@ -916,15 +819,8 @@ window.__ModuleLoader__.load({
 					setProbing(false);
 				}
 				if (!followed) return;
-				// Either kind of round this card WATCHED may have removed a
-				// model, and either kind leaves the rest of the card stale —
-				// the last probed time, the inconclusive notice. The automatic
-				// round reloaded only when a click had awaited it, so a card
-				// left open across one kept a 1970 timestamp and stale
-				// wording until it was reopened. `followed`
-				// is what separates "this round finished while I was
-				// watching" from "this report was already on disk" — the
-				// latter must not spend a request on every page open.
+				// A watched round may have removed models and changed the last-probed time. A
+				// report that was already there needs no reload.
 				loadCatalog().then(function (next) {
 					if (next !== null) setCatalog(next);
 				});
@@ -942,40 +838,26 @@ window.__ModuleLoader__.load({
 				pollRef.current.saw =
 					pollRef.current.last === null ? null : pollRef.current.last.startedAt;
 				loadProgress().then(function (reading) {
-					/* A reading can already be finished — the round may not have
-					   started yet when this first poll lands, and the host answers
-					   `running: false` until it does. That is the PRE-round state,
-					   not a completed round, so it must not be read as the end of
-					   this one. The POST returning successfully is what confirms the
-					   round exists; until then the poll simply keeps going. */
+					/* `running: false` here is the state before the round, unless `startedAt`
+					   has changed. */
 					if (reading === null || reading.running === true) {
 						adopt(reading);
 						return;
 					}
 					if (pollRef.current.awaiting) {
 						pollRef.current.active = true;
-						/* The same identity test `adopt()` makes. A finished reading that
-							   still carries the stamp of the round that was on screen when
-							   the button was pressed is the PREVIOUS one: ours has not been
-							   published yet, and repainting it would present that round's
-							   report as this one's result. */
 						if (reading.startedAt === pollRef.current.saw) startPolling(null);
 						else adopt(reading);
 					} else {
 						adopt(reading);
 					}
 				});
-				/* The POST answers as soon as the round is ACCEPTED, so it is no
-				   longer the signal that the round ended — `adopt()` is. Stopping
-				   on the POST instead would cut the chain one tick after the click
-				   and freeze the progress area mid-round, which is the exact bug
-				   the note above `pollActive` records. */
+				/* The POST only confirms the start; `adopt` sees the end. */
 				probeCatalog().then(function (snapshot) {
 					if (snapshot !== null) setCatalog(snapshot);
 					else {
-						/* The round may still be running, so the poll is left alone
-						   and the busy state stands. Only a start that never took
-						   can be called a failure. */
+						/* A round may still be running, so only a start that never took is a
+						   failure. */
 						if (pollRef.current.active) return;
 						pollRef.current.awaiting = false;
 						stopPolling();
@@ -1056,40 +938,19 @@ window.__ModuleLoader__.load({
 			var visible = catalog !== undefined && catalog !== null ? catalog.visible : [];
 			var cards = catalog !== undefined && catalog !== null && catalog.cards !== undefined ? catalog.cards : {};
 
-			/* One row per visible id. At rest: mono id, capability badges, status
-			   word, iOS-style switch. While a round is running, the capability
-			   badges step aside for the probe badge — green "✓ 142ms", red
-			   "探测失败", blue spinner "探测中...", grey "等待中" — and the
-			   active row highlights while queued rows dim, per the approved
-			   mock. Badge data comes from the host's `models` array; a row
-			   whose card is missing renders bare rather than failing — the
-			   toggle is the contract, badges are decoration. */
-			/* A reading is LIVE while a round runs and RETAINED once it has.
-			   Either way the per-row outcome rides on the row. The capability
-			   badges stay on screen throughout: a round used to take them away
-			   and hand them back at the end, so every row lost its identity
-			   exactly while the reader was waiting to find out what it was —
-			   and the row came back looking different for reasons that had
-			   nothing to do with the model. The probe badge is additive, so
-			   nothing competes for space. `live` additionally means: animate,
-			   highlight the in-flight row, dim the queue. */
+			/* One row per visible id: the id, its capability badges, this round's probe badge
+			   and the switch. A row whose card is missing renders without badges. */
+			/* A reading is live while a round runs and retained after it. `live` also animates,
+			   highlights the row in flight and dims the queue. */
 			var hasReading = progress !== null && progress.total > 0;
 			var live = progress !== null && progress.running === true;
 			var liveResults = hasReading ? progress.results : {};
 			var liveCurrent = live ? progress.current : null;
-			/* The round's own scope. A round asks only about the models the
-			   user has switched ON, so "no result yet" is two different things:
-			   queued, or never in this round. Only the server knows which — the
-			   panel used to call every untouched row "waiting", which promises
-			   the round will reach a model it never intended to ask about. */
+			/* The round's scope: a model without a result is either queued or not in this
+			   round. */
 			var liveTargets = hasReading && Array.isArray(progress.targets) ? progress.targets : null;
 
-			/* Shown models first, then the hidden ones — each group keeping the
-			   order the catalogue already gave them, which is alphabetical
-			   (see catalog.ts `byId`). Partitioning rather than sorting again
-			   keeps one owner for the order: the list arrives sorted, and the
-			   card only decides what comes first. A user reading this panel is
-			   looking for "what can I use", so what they can use leads. */
+			/* Shown models first, then hidden ones, each group in the host's order. */
 			var ordered = visible.filter(function (id) { return !hasOwnKey(hidden, id); })
 				.concat(visible.filter(function (id) { return hasOwnKey(hidden, id); }));
 			var rows = ordered.map(function (id) {
@@ -1097,9 +958,7 @@ window.__ModuleLoader__.load({
 				var card = hasOwnKey(cards, id) ? cards[id] : null;
 				var left = [E("span", { key: "id", className: "opf-id" }, id)];
 				var rowClass = "opf-row";
-				/* Capability badges describe the model and are always on
-				   screen; the probe badge describes THIS round and sits after
-				   them, because it is the thing the reader just asked for. */
+				/* Capability badges describe the model; the probe badge describes this round. */
 				{
 					if (card !== null && card.image === true) {
 						left.push(E("span", { key: "vision", className: "opf-badge opf-badge-vision" },
@@ -1127,10 +986,7 @@ window.__ModuleLoader__.load({
 							E("span", { className: "opf-probe-ms" }, ms === null ? "" : ms + "ms")));
 					} else if (status === "failed") {
 						if (CALLER_CODES[verdict.code] === true) {
-							/* Grey, never red: the round learned nothing about
-							   this model, so the row must not wear a failure.
-							   The reason and the "not about the model" banner
-							   below carry the story instead. */
+							/* Grey, never red: the round learned nothing about this model. */
 							left.push(E("span", {
 								key: "probe",
 								className: "opf-probe opf-probe-wait",
@@ -1138,10 +994,8 @@ window.__ModuleLoader__.load({
 							}, E("span", { className: "opf-waitdot" }),
 								E("span", null, t("probing.unmeasured"))));
 						} else {
-							/* Red, but never mute: the badge names the reason and
-							   the full story (status + what to do about it) rides
-							   along as the tooltip, because a red dot that says
-							   only "failed" is not a report. */
+							/* The badge names the reason; the tooltip carries status and
+							   advice. */
 							left.push(E("span", {
 								key: "probe",
 								className: "opf-probe opf-probe-fail",
@@ -1159,15 +1013,10 @@ window.__ModuleLoader__.load({
 							E("span", { className: "opf-waitdot" }),
 							E("span", null, t("probing.waiting"))));
 					} else if (status === "skipped") {
-						/* Outside the round's scope — the user has this model
-						   switched off, so no request was spent on it and none
-						   will be. It wears no probe badge at all: a row that
-						   says nothing is the honest report, where "waiting"
-						   would promise a round that will never reach it. */
+						/* Outside the round's scope (switched off), so no badge: "waiting"
+						   would promise a probe that never comes. */
 					} else {
-						/* In scope, but the round finished without asking — it was
-						   already dead, or it arrived mid-round. Saying so
-						   beats a row that quietly shows nothing. */
+						/* In scope, but the round finished without asking it. */
 						left.push(E("span", { key: "probe", className: "opf-probe opf-probe-wait" },
 							E("span", { className: "opf-waitdot" }),
 							E("span", null, t("probing.unprobed"))));
@@ -1188,8 +1037,7 @@ window.__ModuleLoader__.load({
 								E("span", { className: "opf-thumb" })))));
 			});
 
-			/* The list area has three honest states; none of them pretends the
-			   catalogue is empty when it is merely unknown. */
+			/* Unknown and empty are different states and read differently. */
 			var listArea;
 			if (catalog === undefined) {
 				listArea = E("p", { className: "opf-note" }, t("loading"));
@@ -1203,18 +1051,12 @@ window.__ModuleLoader__.load({
 				listArea = E("div", { className: "opf-list" }, rows);
 			}
 
-			/* Probe facts, each rendered only when the host actually reported
-			   one. An older host omits them, and then none of this shows. The
-			   timestamp sits top-right of the toolbar with a green dot, per
-			   the approved mock — not in the body flow. */
+			/* Shown only when the host reports it; an older host does not. */
 			var untrustedNote = catalog !== undefined && catalog !== null && catalog.probeInconclusive === true
 				? E("p", { className: "opf-note" }, t("probeUntrusted"))
 				: null;
 
-			/* Entries whose price could not be read, when there are any. A count,
-			   never a row: they are excluded precisely because nothing about
-			   them can be vouched for. Rendered after the untrusted note because
-			   both explain an absence, and the user is reading top-down. */
+			/* A count, never rows: nothing about these entries can be vouched for. */
 			var unclassifiedNote = null;
 			if (catalog !== undefined && catalog !== null && catalog.unclassified > 0) {
 				unclassifiedNote = E("p", { className: "opf-note" },
@@ -1222,7 +1064,7 @@ window.__ModuleLoader__.load({
 			}
 
 			var stamp = null;
-			// `0` is what a catalogue that has never been probed reports, and it is
+			// 0 means never probed, not 1970.
 				// not 1970: a round that has never run has no time. Rendering it put a
 				// 1970 stamp and stale inconclusive wording on a card that simply had
 				// not probed yet.
@@ -1241,11 +1083,7 @@ window.__ModuleLoader__.load({
 				E("span", { className: "opf-badge opf-badge-vision" }, eyeIcon(), E("span", null, t("legend.vision"))),
 				E("span", { className: "opf-badge opf-badge-think" }, starIcon(), E("span", null, t("legend.thinking"))));
 
-			/* Progress capsule. LIVE: pulsing dot, "正在探测", "done/total", mini
-			   bar — per the mock. FINISHED: the same shape, tinted by the
-			   outcome, carrying the tally so the round's result is still a
-			   fact on screen instead of a flash that vanishes on completion.
-			   Both sit next to the last-probe timestamp. */
+			/* Progress capsule: a live count and bar during a round, its tally afterwards. */
 			var capsule = null;
 			var unmeasuredCount = 0;
 			var unmeasuredWords = {};
@@ -1276,16 +1114,10 @@ window.__ModuleLoader__.load({
 							okCount += 1;
 							continue;
 						}
-						// A refusal is not a model verdict, so it is not a
-						// "failure" of anything but the round itself. Counting
-						// it separately is what stops a gated window from
-						// painting the whole list red.
+						// A refusal is not a verdict about the model, so it is counted apart.
 						if (entry !== null && CALLER_CODES[entry.code] === true) {
 							unmeasuredCount += 1;
-							// The banner carries the gate marker too, not just the
-							// folded code: the reader's next move depends on which
-							// of the three upstream conditions answered, and this is
-							// the one line that survives a page reload.
+							// The banner names the gate marker too.
 							var refusedLabel = failureText(t, entry);
 							if (typeof entry.marker === "string" && hasOwnKey(GATE_MARKERS, entry.marker)) {
 								refusedLabel += "（" + t(GATE_MARKERS[entry.marker]) + "）";
@@ -1294,20 +1126,12 @@ window.__ModuleLoader__.load({
 							continue;
 						}
 						badCount += 1;
-						// `dead` and `not-listed` both REMOVE the row, so their
-						// badges can never be read afterwards. Counting them
-						// separately is what lets the report say "3 failed, 2 of
-						// them gone" instead of quietly losing two — and keeping
-						// the re-confirmed ones apart is what stops an old verdict
-						// from being announced as a removal that just happened.
+						// These rows are gone from the list, so only this tally reports them.
 						if (entry !== null && GONE_CODES[entry.code] === true) {
 							if (isFreshRemoval(entry)) goneCount += 1;
 							else reconfirmedCount += 1;
 						}
 					}
-					// A dead model is gone from `visible`, so its row cannot
-					// speak for itself. Naming the count here is what keeps a
-					// disappearance from looking like a bug.
 					capsule = E("span", { className: "opf-capsule" + (badCount > 0 ? " opf-capsule-mixed" : " opf-capsule-done") },
 						E("span", { className: "opf-pingwrap" },
 							E("span", { className: "opf-pingring" }),
@@ -1333,20 +1157,14 @@ window.__ModuleLoader__.load({
 				}
 			}
 
-			/* When the tier refused, said the quota was gone, or rejected the key,
-			   the round learned nothing about those models — so it says exactly
-			   that, once, instead of stamping each row with a red verdict that a
-			   later working call would prove wrong. */
+			/* A refused round says so once, instead of marking every row. */
 			var refusedNote = null;
 			if (progress !== null && !progress.running && unmeasuredCount > 0) {
 				var refusedWords = [];
 				for (var word in unmeasuredWords) {
 					if (hasOwnKey(unmeasuredWords, word)) refusedWords.push(word);
 				}
-				/* Name WHEN, or the retained refusal reads as a current fact.
-				   A grey banner with no timestamp is how "the tier was gated
-				   for five minutes yesterday" turns into "the probe says these
-				   models don't work". */
+				/* With its time, or a retained refusal reads as the current state. */
 				var refusedWhen = typeof progress.startedAt === "number" && progress.startedAt > 0
 					? stampOf(progress.startedAt)
 					: "";
@@ -1357,14 +1175,8 @@ window.__ModuleLoader__.load({
 					+ " —— " + t("probing.notModelFault") + "，" + t("probing.retryHint"));
 			}
 
-			/* Why a vanished model vanished. Rendered only when the last round
-			   actually took a model out of the list, and never more than a
-			   couple of lines: this is a receipt for something that no longer
-			   has a row, not a second list. A verdict the round only
-			   RE-CONFIRMED gets its own line instead, because it removed
-			   nothing — filing it under "removed this round" dates an earlier
-			   round's change to this one, which is the receipt the reader
-			   actually acts on. */
+			/* Names the models the last round removed, and apart from them the ones it only
+			   re-confirmed as gone. */
 			var removedNote = null;
 			if (progress !== null && !progress.running) {
 				var removed = [];

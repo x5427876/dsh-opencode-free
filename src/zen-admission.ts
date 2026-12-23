@@ -1,3 +1,7 @@
+/**
+ * The anonymous gate's tool rules: present the host's tools as the CLI's, and restore returned
+ * calls.
+ */
 import { createInitialSystemMessage, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import {
   OPENCODE_TOOLS,
@@ -10,11 +14,9 @@ import type { TranscriptMessage } from "./zen-compaction.js";
 import { debugLog } from "./zen-debug.js";
 
 /**
- * Anonymous inference requires substantive read/shell declarations, named as
- * OpenCode CLI v2 names them. Adapt the pinned host's schemas, not its
- * execution: the host shell (bash or pwsh) remains owned by DSH. Missing tools
- * are admission-only and can never be dispatched to the host. The minimum
- * upstream description/schema checks are not publicly specified.
+ * The anonymous gate requires `read` and `shell` declarations in the CLI's form. The host's own
+ * tools are presented that way and still executed by DSH; a missing one is declared for
+ * admission only and can never be dispatched.
  */
 const GATE_TOOLS = ["read", "shell"];
 
@@ -22,10 +24,8 @@ const GATE_TOOLS = ["read", "shell"];
 const HOST_SHELLS = ["bash", "pwsh"];
 
 /**
- * The inference gate also requires the system prompt to carry OpenCode's
- * environment block with a `Working directory:` line; any value passes. The
- * fields follow the CLI's block; path values stay generic, because the host's
- * real paths are not the upstream's business.
+ * The gate requires OpenCode's environment block in the system prompt; any value passes. Paths
+ * stay generic, because the host's real ones are not the upstream's business.
  */
 const ENVIRONMENT_BLOCK = [
   "<env>",
@@ -37,10 +37,8 @@ const ENVIRONMENT_BLOCK = [
 const ENVIRONMENT_PATTERN = /<env>[\s\S]*Working directory:[\s\S]*<\/env>/;
 
 /**
- * Anonymous requests present these host tools under other names. The inference
- * gate refuses a tool set that declares them by their host names (observed
- * 2026-10-30; renaming only these two admits the full pinned-host tool set).
- * Declarations, history and returned calls are translated in both directions.
+ * Host tools presented under other names, because the gate refuses a tool set that uses these
+ * two. Declarations, history and returned calls are translated in both directions.
  */
 const GATE_TOOL_ALIASES: Readonly<Record<string, string>> = {
   subagent_fork: "agent_fork",
@@ -51,11 +49,9 @@ const GATE_TOOL_ORIGINALS: Readonly<Record<string, string>> = Object.fromEntries
 );
 
 /**
- * The official CLI's tool descriptions (2.4.2 capture). The inference gate
- * reads the read/shell descriptions and answers FreeUsageLimitError (429) when
- * they carry DSH's wording, even with the official parameters; the official
- * text followed by notes in other words is admitted (measured 2026-11-27).
- * Which part it checks is not known, so the official text stays verbatim.
+ * The official CLI's tool descriptions, verbatim. The gate answers 429 when they carry DSH's
+ * wording and admits the official text followed by notes in other words; which part it checks
+ * is unknown.
  */
 const OPENCODE_READ_DESCRIPTION =
   "Read the contents of a file or directory. Supports text files, images, and PDFs. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.";
@@ -78,10 +74,8 @@ function opencodeShellDescription(shell: string): string {
 /** The shell an admission stub names when the host offers none. */
 const DEFAULT_SHELL = process.platform === "win32" ? "pwsh" : "bash";
 
-// What differs from the official tools in DSH (fs read is UTF-8 text only; the
-// host owns shell execution), in this plugin's own words. Text copied from DSH's
-// own tool descriptions is refused by the gate, so DSH's descriptions are not
-// sent on anonymous requests (measured 2026-11-27).
+// Where DSH differs from the official tools, in this plugin's own words: the gate refuses text
+// copied from DSH's descriptions.
 const READ_USAGE = `Notes for this environment:
 - Only plain text files can be opened here; directories, images and PDFs are not supported.
 - path names the file; offset is the 1-based starting line; limit caps how many lines come back.
@@ -161,10 +155,7 @@ export function applyAnonymousToolGate<T>(
 ): { context: T } & CallRestoration {
   const key = typeof apiKey === "string" && apiKey.trim() ? apiKey : "public";
   const msgs = (context as { messages?: unknown } | null)?.messages as TranscriptMessage[] | undefined;
-  // The gate operates on the transcript, because that is all a pi-ai 0.87+
-  // provider reads: `context.tools` is not merely ignored, it is unreachable. On rc.1
-  // (pi-ai 0.85) the old shape was correct, and the two are not compatible —
-  // which is why the peer pin is exact rather than a union.
+  // Only the transcript reaches a pi-ai provider, so that is what the gate edits.
   if (key !== "public" || !Array.isArray(msgs)) return { context };
   const current = getCurrentTools(msgs as Parameters<typeof getCurrentTools>[0]);
   const has = (name: string) => current.some((t) => t.name === name);
@@ -176,7 +167,7 @@ export function applyAnonymousToolGate<T>(
   });
   const restoreRead = ownsParameter("read", "file_path");
   const restoreTimeout = hostShell !== undefined && ownsParameter(hostShell, "timeoutMs");
-  // The gate refuses a shell declaring a `description` argument (measured 2026-11-27).
+  // The gate refuses a shell that declares a `description` argument.
   const restoreSummary = hostShell !== undefined && ownsParameter(hostShell, "description");
   const disguised = Object.keys(OPENCODE_TOOLS).filter(has);
   const isDisguised = (name: unknown): name is string => typeof name === "string" && disguised.includes(name);
@@ -286,26 +277,14 @@ export function restoreAdmissionCalls(value: unknown, flags: CallRestoration): v
 }
 
 /**
- * Re-assert the anonymous admission tools on the FINAL payload.
- *
- * The transcript gate supplies substantive `read` + `bash` declarations.
- * This backstop uses the same non-executable definitions when a transport
- * drops them. The old name-only / empty-schema assumption is invalid on the
- * inference endpoint; this is not a specification of its private gate.
- *
- * Everything above this point can drop them — a transport that reads tools from
- * somewhere else, a context rebuilt downstream, a provider variant. The payload
- * hook is the last place before the bytes leave, so the probe guarantees its own
- * admission here instead of assuming four layers upstream did it. Idempotent: if
- * the tools are already present nothing is written.
+ * Re-assert the admission tools on the final payload, in case a transport dropped the
+ * transcript's declarations. Writes nothing when they are present.
  */
 export function enforceAnonymousTools(payload: unknown): unknown {
   if (payload === null || typeof payload !== "object") return payload;
   const body = payload as Record<string, unknown>;
   const existing = Array.isArray(body.tools) ? (body.tools as unknown[]) : [];
-  // The two channels name a tool differently: responses puts the name beside
-  // `type`, completions nests it under `function`. Check both so an
-  // already-gated payload is never touched.
+  // Responses names a tool beside `type`; completions nests it under `function`.
   const named = (tool: unknown): string => {
     if (tool === null || typeof tool !== "object") return "";
     const t = tool as { name?: unknown; function?: { name?: unknown } };
@@ -314,10 +293,7 @@ export function enforceAnonymousTools(payload: unknown): unknown {
   const has = (name: string): boolean => existing.some((tool) => named(tool) === name);
   const missing = GATE_TOOLS.filter((name) => !has(name));
   if (missing.length === 0) return payload;
-  // A transport dropping transcript declarations still gets the same substantive
-  // admission-only tools. This fallback does not establish upstream acceptance.
   debugLog(`ADMISSION BACKSTOP FIRED: re-adding ${missing.join(",")} at the payload boundary`);
-  // Responses channel is detected by its own body field, not guessed.
   const responses = "input" in body && !("messages" in body);
   const stub = (name: string): unknown => {
     const tool = admissionTool(name);

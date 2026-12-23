@@ -1,3 +1,4 @@
+/** Rewrites a failed stream's error message into guidance the user can act on. */
 import { type CallRestoration, restoreAdmissionCalls } from "./zen-admission.js";
 import {
   ZEN_FAILURE_GUIDANCE,
@@ -8,19 +9,14 @@ import {
 import type { RequestMaxTokens, TransportRecorder } from "./zen-fetch.js";
 
 /**
- * Rewrite a resolved transport failure into actionable guidance. pi-ai
- * resolves HTTP failures as `{ stopReason: "error", errorMessage }` (live
- * probe: `"OpenAI API error (403): {full body}"`), so status and body are
- * both recoverable here with full fidelity. Unknown shapes pass through
- * untouched; iteration behavior is never altered, only `result()`.
+ * pi-ai resolves an HTTP failure as `{ stopReason: "error", errorMessage }` with a message like
+ * "OpenAI API error (403): {full body}", so status and body are both recoverable.
  */
 const TRANSPORT_ERROR_PATTERN = /(?:\((\d{3})\):|^(\d{3}):? )([\s\S]*)$/;
 
 /**
- * Append the recorded socket reason to a failure the HTTP classifier could not
- * place. APPENDED, never substituted: the host derives the failure class from
- * this very message, and the upstream wording that got here ("Connection
- * error.", "terminated") is what carries it.
+ * Append the recorded socket reason to a failure no HTTP rule placed. Appended, never
+ * substituted: DSH derives the failure class from the original wording.
  */
 function appendTransportDetail<T extends Record<string, unknown>>(
   record: T,
@@ -33,24 +29,18 @@ function appendTransportDetail<T extends Record<string, unknown>>(
 }
 
 /**
- * The wording both overflow detectors accept: pi-ai's `/exceeds the context
- * window/i` and the host's own `EXCEEDS_MODEL_CONTEXT`. It holds no bare
- * three-digit number, so DSH's status-literal scan cannot re-file the failure.
+ * Wording that both overflow detectors accept (pi-ai's and DSH's `EXCEEDS_MODEL_CONTEXT`). It
+ * holds no three-digit number, which DSH would read as a status.
  */
 export const CONTEXT_OVERFLOW_CLAUSE = "input exceeds the context window of this model";
 
-/** The upstream's generic refusal, with nothing after it that says what was wrong. */
 const GENERIC_INVALID_REQUEST = /\[invalid_request_error\] invalid request[\s"'.}\]\\]*$/i;
 
 /**
- * Zen answers a request over the context window with the same generic
- * `invalid request` it uses for any other malformed one, so neither detector
- * recognises it and compaction never runs. Name the overflow only when the
- * request itself shows it: pi-ai lowers `max_tokens` to what fits the window,
- * so a sent value below the requested one means the input was already near the
- * limit. A schema error, an output ceiling, an unsupported parameter, or a
- * policy refusal either carries its own wording or leaves `max_tokens`
- * untouched, and stays as the upstream said it. APPENDED, never substituted.
+ * Zen answers a request over the context window with the same generic `invalid request` as any
+ * malformed one, so neither detector recognises it and compaction never runs. Name the overflow
+ * only when the request shows it: pi-ai lowers `max_tokens` to what fits the window, so a sent
+ * value below the requested one means the input was already near the limit.
  */
 export function appendContextOverflowClause(message: string, tokens: RequestMaxTokens = {}): string {
   const { requested, emitted } = tokens;
@@ -73,10 +63,9 @@ function appendUnclassifiedDetail<T extends Record<string, unknown>>(
 }
 
 /**
- * DSH files a failure by its message, and retries a 429 as RATE_LIMIT up to
- * five times. An unresolved 429 carries the upstream's own "usage limit
- * reached", which DSH files as QUOTA and does not retry: a retry cannot fix an
- * exhausted bucket or an admission refusal, and spends what the IP shares.
+ * DSH files a failure by its message and retries a 429 up to five times. "usage limit reached"
+ * makes it QUOTA, which is not retried: a retry cannot fix an unresolved 429 and spends what
+ * the IP shares.
  */
 function guidanceMessage(kind: Exclude<ZenFailureKind, "unknown">, status: string | undefined): string {
   const upstream = kind === "unresolved-429" ? `上游 HTTP ${status}：usage limit reached` : `上游 HTTP ${status}`;
@@ -123,11 +112,7 @@ export function withGuidance<T extends object>(stream: T, restoration?: CallRest
         };
       }
       if (prop === Symbol.asyncIterator) {
-        // Not every stream shape is async-iterable — this module's own
-        // ProbeStreamer declares only `result()`. `undefined.bind` used to throw
-        // a TypeError whose message named "bind" and nothing about the real
-        // problem, from a property ACCESS rather than from the call
-        //.
+        // Not every stream shape is async-iterable: `ProbeStreamer` declares only `result()`.
         const iter = (target as Record<symbol, unknown>)[Symbol.asyncIterator];
         if (typeof iter !== "function") return Reflect.get(target, prop, target);
         const inner = (iter as () => AsyncIterableIterator<unknown>).bind(target);
@@ -143,8 +128,8 @@ export function withGuidance<T extends object>(stream: T, restoration?: CallRest
               if (frame.type === "toolcall_end") incomplete.delete(frame.contentIndex);
               else if (unavailable.some(tool => tool.startsWith(name))) incomplete.add(frame.contentIndex);
             }
-            // Hold incomplete tool names until the host can distinguish a real
-            // tool from an unavailable declaration. Preserve event order.
+            // Hold incomplete tool names until a real tool can be told from an unavailable
+            // declaration. Event order is preserved.
             if (incomplete.size > 0 || pending.length > 0) {
               pending.push(event);
               if (incomplete.size > 0) continue;

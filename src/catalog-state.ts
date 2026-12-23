@@ -1,3 +1,4 @@
+/** The catalogue's state, and how a cached or fetched list becomes the current one. */
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
   CACHE_VERSION,
@@ -22,31 +23,19 @@ import { derive } from "./catalog-models.js";
 export type CatalogSource = "official" | "none";
 
 /**
- * What the transport layer reports for one probe. Structurally compatible with
- * `zen-provider`'s `ProbeOutcome`; declared here so this module keeps no
- * dependency on the transport and no import cycle is introduced. A prober may
- * also reject, which is treated as "no conclusion" (D5).
+ * What one probe reports. Structurally `ProbeOutcome` of zen-probe.ts, declared here so the
+ * catalogue does not depend on the transport.
  */
 export interface ProbeResult {
   readonly kind: ProbeVerdict | "inconclusive";
   readonly reason?: string;
-  /**
-   * The channel that answered, on an `ok` only. The catalogue stores it and
-   * routes the model by it, so a probe that succeeded on the second channel is
-   * not followed by a chat that fails on the first.
-   */
+  /** The channel that answered, on an `ok` only. */
   readonly api?: Api;
   /** Machine-readable failure code; the panel localizes it rather than guessing. */
   readonly code?: string;
   /** HTTP status the transport saw; 0 means no response ever arrived. */
   readonly http?: number;
-  /**
-   * Which anonymous-gate marker the upstream body carried, when it carried
-   * one. `code: "anon-gated"` deliberately folds three conditions together
-   * because none of them is a verdict about the model — but they need three
-   * different fixes, and the body is the only place that fact ever exists.
-   * Carried into the round record so the panel can say which.
-   */
+  /** Which anonymous-gate marker the refusal carried, so the panel can say which. */
   readonly marker?: string | null | undefined;
 }
 
@@ -56,19 +45,9 @@ export interface CreateCatalogOptions {
   readonly knownApis?: ReadonlyMap<string, Api>;
   readonly cachePath: string;
   readonly fetchImpl: FetchLike;
-  /**
-   * Sends one minimal request per model and classifies the answer. Injected so
-   * this module keeps no transport dependency; when absent, probing is simply
-   * unavailable and every probe entry point is a no-op.
-   */
+  /** Asks one model and classifies the answer. Absent, every probe entry point is a no-op. */
   readonly probe?: ((model: Model<Api>) => Promise<ProbeResult>) | undefined;
-  /**
-   * Is this model switched OFF in the picker? A round asks only about the
-   * models the user has on: a probe costs a request from a bucket shared by
-   * everything behind this egress, so spending one on a model that is hidden
-   * is an answer nobody will read, taken at the expense of the ones that will
-   * be. Read live, so a toggle mid-round is honoured on the next round.
-   */
+  /** Whether the user switched this model off. Read live, so a toggle applies to the next round. */
   readonly hidden?: ((id: string) => boolean) | undefined;
   readonly now?: () => number;
   readonly ttlMs?: number;
@@ -77,16 +56,8 @@ export interface CreateCatalogOptions {
 }
 
 /**
- * Everything a Catalogue owns, in one place.
- *
- * These were fourteen separate `let` bindings captured by the factory closure,
- * which made the round scheduler reachable only by building a whole Catalogue,
- * driving a round and reading the result. One owner object is what lets the
- * scheduler take (state, deps) instead of capturing a dozen variables.
- *
- * `probeRun` stays a mutable object replaced wholesale at the start of every
- * round: the panel polls a copy while the round mutates the original, and no
- * verdict logic ever reads it.
+ * Everything a catalogue owns. `probeRun` is replaced at the start of each round; the panel
+ * polls a copy of it.
  */
 export interface CatalogState {
   cache: CatalogCacheRecord | null;
@@ -128,7 +99,7 @@ export interface CatalogDeps {
   readonly warm: Promise<void>;
 }
 
-/** Empty until a list is adopted: there is no offline floor to show instead. */
+/** Empty until a list is adopted; there is no offline list to show instead. */
 export function initialState(): CatalogState {
   return {
     cache: null,
@@ -146,12 +117,8 @@ export function initialState(): CatalogState {
 }
 
 /**
- * Point a model at the channel it was last MEASURED on.
- *
- * The single place that claim is applied. Two callers, one rule: the round when
- * it records the answer, and the warm read when it adopts a cache that already
- * holds one — which is the half that makes it survive a restart. Without both,
- * the probe knows and nothing else does.
+ * Route each model by the channel it last answered on. Applied both when a round records an
+ * answer and when a list is installed, or the chat would fail on a model the probe called ok.
  */
 export function applyMeasuredChannel(models: readonly Model<Api>[], probes: ProbeMap): void {
   for (const model of models) {
@@ -162,37 +129,20 @@ export function applyMeasuredChannel(models: readonly Model<Api>[], probes: Prob
 }
 
 /**
- * The one list the picker and the panel share: the catalogue minus everything
- * a probe judged dead. A dead model is dropped from here and named nowhere —
- * the user asked for it to simply not be in the list, so there is deliberately
- * no companion "unavailable" list to restore or to go stale.
- *
- * `models` itself still carries dead entries, and that is load-bearing rather
- * than untidy: the verdict lives in `probes`, keyed by id, and a model the list
- * drops and later names again must come back with its verdict instead of as a
- * fresh candidate to be re-probed to the same answer.
+ * The one list the picker and the panel share: the catalogue without the models a probe judged
+ * dead. `models` keeps those, so a model that Zen drops and lists again returns with its
+ * verdict.
  */
 export function effectiveList(models: readonly Model<Api>[], probes: ProbeMap): Model<Api>[] {
-  // Order comes from where the catalogue is born (derive); this only filters,
-  // so it cannot drift from it.
   return models.filter((model) => probes[model.id]?.verdict !== "dead");
 }
 
 export function catalogueIsStale(updatedAt: number, now: () => number, ttl: number): boolean {
-  // "Never fetched" is stale by definition, not by arithmetic. Testing it as an
-  // inequality would let a small or injected clock read 0 as fresh, which is
-  // exactly the case where a real question is still outstanding.
+  // "Never fetched" is stale whatever the clock says.
   return updatedAt === 0 || now() - updatedAt > ttl;
 }
 
-/**
- * Install a list as the catalogue. The one place `state.models` is written, so
- * the warm start and a fetch cannot disagree about what adopting means.
- *
- * A channel a previous process MEASURED is re-applied: without it a refresh
- * would silently revert every model to its declared channel and the very
- * failure the probe ruled out would come back.
- */
+/** Install a list as the catalogue: the one place `state.models` is written. */
 function install(
   state: CatalogState,
   deps: CatalogDeps,
@@ -207,32 +157,20 @@ function install(
   applyMeasuredChannel(state.models, state.probes);
 }
 
-// Warm start: a valid state.cache restores the catalogue without any network.
+// Restore the catalogue and verdicts from a cache record.
 export function adopt(
   state: CatalogState,
   deps: CatalogDeps,
   record: CatalogCacheRecord,
-  // Restoring the finished-round report belongs to STARTUP. It is what makes a
-  // restarted host show the last outcome instead of an empty progress area —
-  // but it is a snapshot of a round that already ended, and an ordinary sync
-  // re-adopting it mid-round replaced a live `probeRun` (running:true) with
-  // the previous one (running:false, done:2). The round then carried on
-  // incrementing `done` on that swapped-in object, so the panel reported 4/2 and
-  // the wrong tally was persisted. A refresh updates the
-  // catalogue and the verdicts; it has nothing to say about a round in flight.
   restoreRound = false,
 ): void {
   if (Object.keys(record.probes).length > 0) state.probes = { ...record.probes };
-  // A record that never held a fetched list (`fetchedAt` 0: verdicts only, or a
-  // version 1 file) is NOT a catalogue. Adopting it would empty the picker for
-  // the sake of verdicts; keep "no list yet" and take only the probe state. A
-  // fetched list that really is empty is a catalogue and is adopted.
+  // `fetchedAt` 0 means verdicts without a list: take those and keep "no list yet". A fetched
+  // list that is empty is a real answer and is installed.
   if (record.fetchedAt > 0) install(state, deps, record.models, record.fetchedAt, 0);
   else applyMeasuredChannel(state.models, state.probes);
   if (record.lastProbeAt > state.lastProbeAt) state.lastProbeAt = record.lastProbeAt;
-  // The report of a round that already finished, so a restart shows the
-  // outcome instead of an empty progress area. `running` stays false: this is
-  // a completed round, not one to follow.
+  // A finished round's report, so a restart does not show an empty progress area.
   const restored = record.lastRound;
   if (restoreRound && restored !== undefined && restored.total > 0) {
     state.probeRun = {
@@ -245,8 +183,6 @@ export function adopt(
       startedAt: record.lastProbeAt,
     };
   }
-  // Verdicts for models the list no longer names are KEPT: a model Zen drops
-  // and later names again comes back with its verdict (see effectiveList).
 }
 
 async function sync(state: CatalogState, deps: CatalogDeps): Promise<void> {
@@ -261,9 +197,7 @@ async function sync(state: CatalogState, deps: CatalogDeps): Promise<void> {
   const result = await fetchOfficialList({ fetchImpl, request });
   if (result.kind === "failed") return; // failure preserves the current catalogue
   const stamp = deps.now();
-  // Carry `lastRound` across the rebuild: a sync is not a probe round and has
-  // nothing new to report, but its write replaces the whole record — so
-  // omitting the field deletes the last round's report from disk.
+  // A sync rewrites the whole record, so the last round's report is carried over.
   const previousRound = state.cache?.lastRound;
   state.cache = {
     version: CACHE_VERSION,

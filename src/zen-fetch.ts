@@ -1,3 +1,4 @@
+/** Fetch wrappers for one inference request: retries, and a record of why the transport failed. */
 import type { FetchFunction } from "@earendil-works/pi-ai";
 import { UNRESOLVED_429_PATTERN } from "./zen-failures.js";
 
@@ -43,9 +44,7 @@ export function withEncryptedContentFallback(
   inner?: FetchFunction,
   recorder?: TransportRecorder,
 ): FetchFunction {
-  // The recorder wraps whatever fetch is really used, so it observes the same
-  // rejection the transport sees. With one, it is the base and `inner` is
-  // already folded into it — wrapping twice would only cost a hop.
+  // The recorder already wraps the fetch in use.
   const base: FetchFunction = recorder === undefined ? (inner ?? globalThis.fetch) : recorder.fetch;
   return (async (url: unknown, init?: unknown) => {
     const first = await (base as (u: never, i: never) => Promise<Response>)(url as never, init as never);
@@ -95,42 +94,19 @@ export function withoutUnresolved429Retry(inner: FetchFunction): FetchFunction {
   }) as FetchFunction;
 }
 
-// ── transport-failure diagnosis ─────────────────────────────────────────────
-//
-// A socket-level failure reaches the user as a bare `Connection error.` — that
-// is the OpenAI SDK's `APIConnectionError` default message, and the SDK keeps
-// the real reason in `cause`. pi-ai then reads only `error.message`, so the
-// cause is gone by the time DSH classifies the failure. Observed live
-// 2026-09-29: a 45-minute outage rendered as nothing but "Connection error.",
-// with no way to tell a reset socket from DNS, TLS, or a proxy.
-//
-// This plugin's fetch wrapper is the last place on the request path that can
-// still see the cause, so it records it there and re-attaches it to the
-// terminal error. Nothing else about the failure is changed: the class the host
-// derives must stay exactly as it was.
+// The OpenAI SDK reports a socket failure as a bare "Connection error." and keeps the reason in
+// `cause`, which pi-ai drops. This fetch wrapper is the last place that still sees it, so it is
+// recorded here and appended to the terminal error.
 
 /**
- * DSH classifies a failure by scanning its message for 4xx/5xx literals
- * (`/\b5\d\d\b/`, `/\b400\b/`, `/\b429\b/`, …) BEFORE it reaches the transport
- * rule. This detail is appended to a message whose class is already decided, so
- * a cause carrying digits of its own — a port, a byte count — must not be able
- * to re-file a socket kill as an upstream status error. Masking every bare
- * three-digit run keeps the original wording authoritative.
- *
- * A cause that says "timeout" is the one deliberate exception: naming a
- * connect timeout is the whole point, and DSH classes it TIMEOUT rather than
- * TRANSPORT — the truer of the two, and retried identically (both codes sit in
- * the same default retryable set).
+ * DSH classifies a failure by the 4xx/5xx literals in its message, so digits inside a cause (a
+ * port, a byte count) must not re-file a socket failure as an upstream status.
  */
 function maskStatusLikeNumbers(text: string): string {
   return text.replace(/\b\d{3}\b/g, "###");
 }
 
-/**
- * Flatten an error's `cause` chain into one short line: name, `code`, message.
- * Sizes and shapes only — a transport failure carries no request body, and the
- * Authorization value is never read from an error.
- */
+/** Flatten an error's `cause` chain into one short line: name, `code`, message. */
 export function describeTransportCause(error: unknown): string {
   const parts: string[] = [];
   let current: unknown = error;
@@ -139,8 +115,6 @@ export function describeTransportCause(error: unknown): string {
     const name = typeof value.name === "string" && value.name !== "" ? value.name : undefined;
     const code = typeof value.code === "string" && value.code !== "" ? value.code : undefined;
     const message = typeof value.message === "string" ? value.message : "";
-    // A bare `TypeError: fetch failed` names no cause at all; the next link
-    // (SocketError, ECONNRESET, ENOTFOUND, …) is the actionable half.
     const head =
       [name, code].filter((part) => part !== undefined).join("/") ||
       (current instanceof Error ? "Error" : typeof current);
@@ -169,7 +143,7 @@ export interface RequestMaxTokens {
   readonly emitted?: number | undefined;
 }
 
-/** The three field names the wire formats Zen routes to use for the output ceiling. */
+/** The output-ceiling field in each wire format Zen serves. */
 const MAX_TOKENS_FIELDS = ["max_tokens", "max_completion_tokens", "max_output_tokens"] as const;
 
 function emittedMaxTokens(payload: unknown): number | undefined {
@@ -193,8 +167,7 @@ export function createTransportRecorder(
       try {
         return await (base as (u: never, i: never) => Promise<Response>)(url as never, init as never);
       } catch (error) {
-        // First cause wins: a retry that fails the same way must not replace the
-        // original diagnosis with a downstream symptom of it.
+        // First cause wins: a retry's failure is a symptom, not the diagnosis.
         if (detail === undefined) {
           const described = describeTransportCause(error);
           if (described !== "") detail = described;

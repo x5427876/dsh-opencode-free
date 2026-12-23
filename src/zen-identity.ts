@@ -1,3 +1,7 @@
+/**
+ * Who the plugin says it is: endpoint, client version, headers and session ids, all defined
+ * here only.
+ */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
@@ -21,10 +25,8 @@ export const OPENCODE_PROJECT = createHash("sha1").update("global").digest("hex"
 export const ANONYMOUS_KEY = "public";
 
 /**
- * Static free-tier gate headers. Must stay in sync with requestOptions().
- * Exposed on provider.headers, model.headers, and auth.resolve() so
- * out-of-band completions still send the OpenCode identity Zen gates on.
- * Per-request values (session/request/auth) stay dynamic in requestOptions().
+ * The part of the identity that does not change per request. It sits on the provider, the model
+ * and the resolved auth, so calls that bypass the request path still look like OpenCode.
  */
 export const STATIC_ZEN_HEADERS: Record<string, string> = {
   "User-Agent": OPENCODE_USER_AGENT,
@@ -33,18 +35,8 @@ export const STATIC_ZEN_HEADERS: Record<string, string> = {
 };
 
 /**
- * The complete OpenCode identity, as one owned list.
- *
- * This set used to be written out four times — `STATIC_ZEN_HEADERS`,
- * `compatRequestOptions()`, the fetch guard, and
- * `applyZenHeadersToNodeHeaders()` — with a comment ("must stay in sync with
- * requestOptions()") as the only thing holding them together. Upstream gates
- * admission on exactly these headers, so one missed edit is a silent, total
- * 403 on the path that was missed, reported to the user as "the anonymous tier
- * refused" and therefore diagnosed in the wrong direction.
- *
- * Exported so `tests/compatibility.test.mjs` can assert that every call site
- * produces the same header NAMES, which is the check that was missing.
+ * Every header the upstream gates admission on. One missing on any path is a 403 that reads
+ * like a tier refusal, so tests assert that each path sends exactly these names.
  */
 export const ZEN_IDENTITY_HEADERS: readonly string[] = Object.freeze([
   "Authorization",
@@ -86,12 +78,8 @@ export function sessionIdentity(session: string): Record<string, string> {
 }
 
 /**
- * Stamp the whole identity onto a `Headers`. Idempotent by construction: a
- * value already present and non-empty is kept, so a caller who genuinely set an
- * Authorization (a real Zen key) is never downgraded to the anonymous tier.
- *
- * `session` is the already-computed `ses_` value, so every session header
- * that must agree comes from one place.
+ * Stamp the whole identity onto a `Headers`. An Authorization the caller already set (a real
+ * Zen key) is kept, never downgraded to the anonymous tier.
  */
 export function applyZenIdentity(
   headers: Headers,
@@ -117,10 +105,9 @@ function base62FromBytes(bytes: Uint8Array, length: number): string {
 }
 
 /**
- * One valid descending OpenCode identity per DSH session for this process.
- * The time region is no longer a hash: the inference gate rejects that form.
- * Keep the first identity to preserve cache affinity; nothing is persisted.
- * See ADR 0001 and the 2026-10-14 admission diagnosis.
+ * One OpenCode session id per DSH session, for the life of this process: reusing it keeps the
+ * upstream's cache affinity, and nothing is persisted. The first 12 hex digits are the CLI's
+ * descending timestamp; the gate rejects any other form (ADR 0001).
  */
 const SESSION_IDS = new Map<string, string>();
 export const GUARD_FALLBACK_SESSION = randomUUID();
@@ -175,10 +162,9 @@ export async function resolveZenApiKey(input: {
 }
 
 /**
- * The one request for Zen's model list: URL plus the headers its free tier
- * requires. Shared by the catalogue (which reads the whole list) and
- * {@link fetchZenModelIds} (ids only), so they cannot ask upstream two
- * different questions.
+ * The one request for Zen's model list, shared by the catalogue and `fetchZenModelIds` so both
+ * ask the same question. Without the anonymous bearer and a versioned User-Agent the free tier
+ * answers 403.
  */
 export function zenListRequest(): { url: string; headers: Record<string, string> } {
   return {

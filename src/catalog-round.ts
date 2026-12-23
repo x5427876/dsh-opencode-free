@@ -1,3 +1,4 @@
+/** The probe round: which models to ask, and what each answer changes. */
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
   type CatalogCacheRecord,
@@ -15,16 +16,8 @@ import {
 } from "./catalog-state.js";
 
 /**
- * D2: at most one round per LOCAL calendar day — the plan's rule, compared
- * against the previous round's local day via the injected `now` so a test can
- * place both ends exactly.
- *
- * Calendar day, not a rolling 24h window: the bound is on how much of the
- * shared anonymous bucket one day's sweep may spend, and "same day" is what a
- * user reading the panel would expect. The known edge is a round at 23:50
- * followed by one at 00:10 — different days, so both run. That is deliberate,
- * not an oversight; `forceProbes` bypasses this gate entirely, so a manual
- * click is never blocked either way.
+ * Whether a round already ran this local calendar day. Not a rolling 24 hours: rounds at 23:50
+ * and 00:10 both run.
  */
 export function probedToday(lastProbeAt: number, now: () => number): boolean {
   if (lastProbeAt <= 0) return false;
@@ -38,17 +31,9 @@ export function probedToday(lastProbeAt: number, now: () => number): boolean {
 }
 
 /**
- * How one probe outcome becomes the row the panel paints.
- *
- * This used to live inline in the round loop, where the interesting rule was
- * invisible between the transport plumbing: the card cannot say "failed" without
- * a `code`, and it must not call a re-confirmed death a removal. Both are
- * load-bearing — a row with no reason is the bug this field exists to prevent,
- * and reporting an old verdict as a fresh removal dates a change to this round
- * that happened in an earlier one.
- *
- * `priorVerdict` is read BEFORE the round writes the new one, which is the only
- * reason the `removed` flag can be answered at all.
+ * How one probe outcome becomes the row the panel paints. A failure always has a `code`, and
+ * `removed` is true only when this round took the model out, so `priorVerdict` must be read
+ * before the new verdict is written.
  */
 export function probeRowFor(
   outcome:
@@ -66,8 +51,6 @@ export function probeRowFor(
   if (outcome !== undefined && outcome !== null && outcome.kind === "ok") {
     return { status: "ok", ms: elapsed };
   }
-  // A prober that predates the coded outcome still gets a reason: the verdict
-  // itself is the coarse fallback, never a silent failure.
   const code =
     typeof outcome?.code === "string" && outcome.code !== ""
       ? outcome.code
@@ -80,18 +63,13 @@ export function probeRowFor(
     code,
     http: typeof outcome?.http === "number" && isFinite(outcome.http) ? outcome.http : 0,
     ...(code === "dead" ? { removed: priorVerdict !== "dead" } : {}),
-    // Which gate marker the body carried, so the refusal names itself instead of
-    // arriving as one anonymous "未测到".
     ...(typeof outcome?.marker === "string" && outcome.marker !== "" ? { marker: outcome.marker } : {}),
   };
 }
 
 /**
- * A dead verdict is final ONLY once it has been earned by asking every channel.
- * A verdict without that marker predates the sweep, so it gets one re-check:
- * those are precisely the verdicts that may have been a wrong channel refused
- * rather than a model that is gone — and a permanent verdict on a wrong channel
- * is how a working model goes missing for good.
+ * A dead verdict is final only when every channel was asked; a final one is not probed again,
+ * since the answer would only spend quota.
  */
 function isSettled(id: string, probes: ProbeMap): boolean {
   const record = probes[id];
@@ -100,11 +78,8 @@ function isSettled(id: string, probes: ProbeMap): boolean {
 }
 
 /**
- * What one round will ask: the models the user has switched ON that no earned
- * verdict has settled — a probe costs a request from a bucket shared by
- * everything behind this egress, so asking about a hidden model is an answer
- * nobody will read. A model the list no longer names is not in `models` at all,
- * so it is out of scope without being asked.
+ * What one round asks: the models the user has switched on that have no final verdict. Each
+ * probe spends a quota shared by everyone behind the same IP.
  */
 export function planRound(
   models: readonly Model<Api>[],
@@ -116,9 +91,10 @@ export function planRound(
 }
 
 /**
- * Exported for tests, and for that is the whole point of the extraction: a round
- * can now be driven with two plain objects, with no factory, no temp directory
- * and no network. Everything else in this file moved for the same reason.
+ * One sequential round. Never concurrent: it would exhaust the shared quota faster. Only a
+ * conclusive verdict is recorded, so a gated IP cannot empty the picker.
+ *
+ * A final `dead` is undone by deleting the cache file.
  */
 export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Promise<void> {
   const { path, hidden, probe } = deps;
@@ -136,14 +112,8 @@ export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Pro
     new Promise<void>((resolve) => setTimeout(resolve, deps.warmReadTimeoutMs).unref?.()),
   ]);
   const stamp = deps.now();
-  // Ask the list again first. One GET spends no inference quota, so a model the
-  // list has withdrawn since the last sync costs nothing: it leaves the
-  // catalogue here and is never asked. A failed GET leaves the held list in
-  // place, and the round probes that.
-  //
-  // It is deliberately NOT recorded as a `dead` verdict. `dead` is permanent
-  // and learned by asking the model; membership is recomputed from the list on
-  // every sync, so a model Zen puts back simply reappears.
+  // Refresh the list first: it costs no quota, and a withdrawn model is then never asked. A
+  // withdrawal is not recorded as `dead`, so a model that returns simply reappears.
   await runSingle(state, deps);
   // A `dead` verdict is final ONLY once it has been earned by asking every
   // channel. A verdict without that marker predates the sweep, so it gets one
@@ -152,13 +122,10 @@ export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Pro
   // on a wrong channel is how a working model goes missing for good.
   // The round's scope, decided by one pure function.
   const targets = planRound(state.models, state.probes, hidden);
-  // The panel polls this while the round runs: a progress pill ("4/10") and
-  // one badge per row (ok with latency / failed / probing / waiting). It is
-  // replaced wholesale at the start of every round and frozen when the round
-  // ends, so a late poll never shows a previous round's leftovers as live.
+  // The panel polls this while the round runs.
   state.probeRun = {
     running: true,
-    // The round's whole scope, so the panel can tell "queued" from "skipped".
+    // Lets the panel tell a queued model from a skipped one.
     targets: targets.map((model) => model.id),
     total: targets.length,
     done: 0,
@@ -185,11 +152,6 @@ export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Pro
         state.probeRun.done += 1;
         continue;
       }
-      // The row badge reports whether the model ANSWERED, not what the
-      // verdict was: `dead` removes the model from the list, but from this
-      // round's point of view it is still "did not answer usably". Only
-      // `ok` earns the green badge; everything else is red — and red carries
-      // WHY, because a red badge with no reason is not a report.
       const elapsed = Math.max(0, deps.now() - started);
       state.probeRun.results[model.id] = probeRowFor(outcome, elapsed, state.probes[model.id]?.verdict);
       state.probeRun.done += 1;
@@ -205,35 +167,22 @@ export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Pro
         verdict: outcome.kind,
         at: stamp,
         ...(typeof outcome.reason === "string" && outcome.reason !== "" ? { reason: outcome.reason } : {}),
-        // Only an answer names a channel. A refusal is evidence that the
-        // channel did not work, not evidence that another one would.
         ...(outcome.kind === "ok" && isMeasuredChannel(outcome.api) ? { api: outcome.api } : {}),
-        // Reaching here means the prober exhausted every channel before
-        // concluding, so this `dead` is earned and can be final.
+        // The prober concludes `dead` only after asking every channel.
         ...(outcome.kind === "dead" ? { swept: true } : {}),
       };
-      // Applied HERE, not when the round ends. A row is painted the moment its
-      // verdict lands, so a model shown as working must already be routed the
-      // way it worked — waiting for the last model to finish left a visibly
-      // successful model still going down the channel the probe had just ruled
-      // out. The cache write stays once per round.
+      // Applied at once: a row shown as working must already be routed that way.
       if (outcome.kind === "ok") applyMeasuredChannel(state.models, state.probes);
     }
   } finally {
     state.probeRun.running = false;
     state.probeRun.current = null;
   }
-  // The round marker is written even when nothing concluded: it is the only
-  // thing that stops a fully-gated day from re-probing on every single read.
+  // Written even when nothing concluded, or a fully gated day would re-probe on every read.
   state.lastProbeAt = stamp;
   state.probeUntrusted = untrusted;
-  // One atomic write per round, never per model: a half-finished round must
-  // not be read back as a complete set of verdicts.
-  //
-  // Written even when `state.cache` is null — i.e. a first boot whose list
-  // fetch failed. With no list there is nothing to probe, so this records only
-  // the round marker; `fetchedAt` stays 0, which `adopt` reads as "no list
-  // yet", leaving the picker empty while any verdicts survive.
+  // One write per round, so a half-finished one is never read back as complete. Without a list
+  // `fetchedAt` stays 0, which `adopt` reads as "no list yet".
   const report: NonNullable<CatalogCacheRecord["lastRound"]> = {
     total: state.probeRun.total,
     done: state.probeRun.done,
@@ -245,15 +194,9 @@ export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Pro
     models: state.cache?.models ?? [],
     probes: state.probes,
     lastProbeAt: state.lastProbeAt,
-    // The report, so the panel's progress area survives a restart.
     lastRound: report,
   });
-  // Mirror the write back into the in-memory record. Every sync path carries
-  // `state.cache.lastRound` forward rather than re-deriving it, so a round that
-  // writes the report to disk without recording it here leaves the NEXT sync
-  // carrying `undefined` — which deleted the very report it had just written.
-  // Two writers of one field, only one of which updated the state.source of truth:
-  // reproduced 2026-09-30 (fixing the sync branch alone was not enough).
+  // Syncs carry `state.cache.lastRound` forward, so the in-memory record needs it too.
   if (state.cache !== null) state.cache = { ...state.cache, lastRound: report };
 }
 

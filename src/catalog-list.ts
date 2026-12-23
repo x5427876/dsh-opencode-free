@@ -1,10 +1,14 @@
+/**
+ * Zen's official model list: fetching, validation and the free rule. The only source of which
+ * models are free.
+ */
 import { Buffer } from "node:buffer";
 import { zenListRequest } from "./zen-identity.js";
 
-/** D1: bounded so a hung endpoint cannot pin a plugin fiber. */
+/** Bounded, so a hung endpoint cannot pin the refresh. */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** R1: the real answer is ~95KB; 2MB leaves headroom and rejects a runaway. */
+/** The real answer is ~95KB; this leaves headroom and rejects a runaway. */
 export const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 
 /** One entry of Zen's model list, before mapping. Deliberately loose. */
@@ -45,7 +49,7 @@ export function costClassOf(record: CatalogRecord): CostClass {
   return declared.every((price) => price === 0) ? "free" : "paid";
 }
 
-/** D2: a conversational entry whose every declared cost is zero. */
+/** A conversational entry whose every declared cost is zero. */
 export function isFree(record: CatalogRecord): boolean {
   return record.type === "chat" && costClassOf(record) === "free";
 }
@@ -113,7 +117,7 @@ export type FetchListResult =
   | { readonly kind: "ok"; readonly list: OfficialList }
   | { readonly kind: "failed"; readonly reason: string };
 
-/** D1: one GET. Every failure mode is reported, never thrown. */
+/** One GET. Every failure is reported, never thrown. */
 export async function fetchOfficialList(options: FetchListOptions): Promise<FetchListResult> {
   const {
     fetchImpl,
@@ -133,8 +137,7 @@ export async function fetchOfficialList(options: FetchListOptions): Promise<Fetc
     try {
       body = JSON.parse(text);
     } catch {
-      // A stable reason, not the engine's SyntaxError text: callers and logs
-      // compare on this vocabulary.
+      // A stable reason instead of the engine's SyntaxError text.
       return { kind: "failed", reason: "malformed response body" };
     }
     const list = parseOfficialList(body);
@@ -148,27 +151,14 @@ export async function fetchOfficialList(options: FetchListOptions): Promise<Fetc
 }
 
 /**
- * Read a response body, refusing to grow past `maxBytes`.
- *
- * `await response.text()` first and check the length afterwards can only
- * REJECT an oversized body, never prevent it: by the time the check ran, the
- * whole thing was already resident in the DSH process. A 20MB ceiling that still
- * admits a 400MB error page buys nothing, and the symptom (a desktop host dying
- * with no visible cause) is three steps removed from the reason. Measured
- * 2026-09-30: a 40MB body against a 20MB cap buffered all 40MB.
- *
- * `content-length` is consulted first because it makes the common case free; the
- * streaming read is what makes the chunked case honest. Returns null when the
- * body is refused, which the caller reports as `response too large` — the same
- * reason string as before, so nothing downstream had to change.
+ * Read a response body, refusing to grow past `maxBytes`. Checking the length after `text()`
+ * would reject an oversized body only once it was all in memory. Null means refused.
  */
 async function readBounded(response: FetchLikeResponse, maxBytes: number): Promise<string | null> {
   const declared = Number(response.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > maxBytes) return null;
   const body = (response as { body?: ReadableStream<Uint8Array> | null }).body;
-  // No stream (a hand-rolled fetch double, or a Response subclass): fall back to
-  // the buffered read and check afterwards. Slightly less safe, and the only way
-  // to serve those inputs at all.
+  // No stream to read (a fetch double): buffer it and check afterwards.
   if (!body || typeof body.getReader !== "function") {
     const text = await response.text();
     return Buffer.byteLength(text, "utf8") > maxBytes ? null : text;
@@ -181,8 +171,6 @@ async function readBounded(response: FetchLikeResponse, maxBytes: number): Promi
     if (done) break;
     if (value === undefined) continue;
     total += value.byteLength;
-    // Stop the transfer rather than finishing it: the point of the cap is not
-    // to spend the memory, and cancelling is what actually returns it.
     if (total > maxBytes) {
       await reader.cancel().catch(() => undefined);
       return null;

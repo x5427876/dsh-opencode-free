@@ -1,3 +1,4 @@
+/** The catalogue file on disk: the last list, the probe verdicts and the last round. */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -7,9 +8,8 @@ import type { Api } from "@earendil-works/pi-ai";
 import { type CatalogRecord, isPlainObject } from "./catalog-list.js";
 
 /**
- * Cache schema version. Version 1 held a third-party models dictionary; its
- * verdicts and round report are still read (see {@link readCache}), its models
- * are not. Anything else is treated as no cache at all.
+ * Cache schema version. {@link readCache} still takes the verdicts of a version 1 file; any
+ * other version is no cache.
  */
 export const CACHE_VERSION = 2;
 
@@ -26,14 +26,7 @@ export interface CatalogCacheRecord {
   readonly probes: ProbeMap;
   /** When the last probe ROUND ran, whether or not it concluded anything. */
   readonly lastProbeAt: number;
-  /**
-   * The last round's report — the tally and the per-row outcomes the panel
-   * draws. It lives here because the live reading is memory-only, and memory
-   * does not survive a restart: without this the card adopts nothing on mount
-   * after a restart and the progress area is simply blank, which reads as
-   * "the probe display is gone" rather than "there is nothing to report yet".
-   * Optional and version-stable; a cache without it restores as before.
-   */
+  /** The last round's report, so the panel still shows it after a restart. */
   readonly lastRound?: {
     readonly total: number;
     readonly done: number;
@@ -51,31 +44,11 @@ export interface ProbeRecord {
   readonly at: number;
   readonly reason?: string;
   /**
-   * Whether this `dead` was established by asking every channel the provider
-   * implements, rather than by a single request.
-   *
-   * It is the whole difference between "this model is gone" and "this request
-   * was refused", because a wrong channel is answered with the same "not
-   * supported" sentence a dead model produces. A verdict recorded before the
-   * sweep existed has no marker and is therefore re-checked once: those older
-   * verdicts are exactly the ones that may have been a routing mistake, and
-   * leaving them permanent is how a working model stays missing forever.
+   * Whether this `dead` came from asking every channel. Without it the refusal may have been a
+   * wrong channel, so the model is asked again.
    */
   readonly swept?: boolean;
-  /**
-   * The channel this model actually ANSWERED on, when a probe found one.
-   *
-   * Everything else about a model's channel is inference: a pi-ai builtin table
-   * entry, the list's own declaration, or a provider default. Inference is what sends a
-   * request down the wrong channel and gets "model not supported" back — which
-   * is indistinguishable from a dead model without asking the other channel. So
-   * when the sweep DID get an answer, that answer outranks every inference above:
-   * keeping it is the difference between a probe that says "ok" and a chat that
-   * then fails on the same model.
-   *
-   * Persisted with the verdict, so the routing survives a restart. Only an `ok`
-   * carries one — a refusal says nothing about which channel would have worked.
-   */
+  /** The channel the model answered on. Outranks every inferred channel; only an `ok` has one. */
   readonly api?: string;
 }
 
@@ -127,7 +100,7 @@ function readProbes(value: unknown): ProbeMap {
   return probes;
 }
 
-/** D5: `$DSH_HOME/dsh-opencode-free/catalog.json` (same convention as dsh-pocket). */
+/** `$DSH_HOME/dsh-opencode-free/catalog.json`, with `~/.dsh` as the default home. */
 export function cachePath(env: Record<string, string | undefined> = process.env): string {
   const home = env.DSH_HOME !== undefined && env.DSH_HOME !== "" ? env.DSH_HOME : join(homedir(), ".dsh");
   return join(home, "dsh-opencode-free", "catalog.json");
@@ -150,10 +123,9 @@ export async function readCache(path: string): Promise<CatalogCacheRecord | null
 }
 
 /**
- * Same answer as {@link readCache}, without yielding. The file holds only the
- * free entries, so a local read is cheap, and the catalogue needs it before the
- * host asks for its first model list: with an asynchronous read that first
- * answer could be empty even though a perfectly good cache is on disk.
+ * Read the cache; an unreadable or foreign file is no cache, never an error. Synchronous, so
+ * the host's first model list is not empty while a good cache is on disk. A version 1 file
+ * yields its verdicts and last report only: its models came from another source.
  */
 export function readCacheSync(path: string): CatalogCacheRecord | null {
   try {
@@ -196,11 +168,7 @@ function parseCache(text: string): CatalogCacheRecord | null {
   }
 }
 
-/**
- * The last round's report, read defensively. A damaged or absent field means
- * "no report to show", which is exactly what the panel showed before — the
- * report is a convenience, never a verdict.
- */
+/** The last round's report; a damaged one is no report. */
 function readLastRound(value: unknown): CatalogCacheRecord["lastRound"] {
   if (!isPlainObject(value)) return undefined;
   const total = value.total;
@@ -221,12 +189,7 @@ function readLastRound(value: unknown): CatalogCacheRecord["lastRound"] {
           ms: entry.ms,
           code: typeof entry.code === "string" ? entry.code : "unknown",
           http: typeof entry.http === "number" && isFinite(entry.http) ? entry.http : 0,
-          // Both directions, or the report that comes back is not the report
-          // that was written. Keeping only the `false` form meant a row that
-          // really DID remove a model came back with no flag — and
-          // `isFreshRemoval` reads a missing `removed` as a fresh removal, so
-          // a restart re-announced a removal for a round that finished hours
-          // ago.
+          // Kept in both directions: the panel reads a missing flag as a fresh removal.
           ...(typeof entry.removed === "boolean" ? { removed: entry.removed } : {}),
           ...(typeof entry.marker === "string" && entry.marker !== "" ? { marker: entry.marker } : {}),
         };
@@ -250,24 +213,17 @@ export async function writeCacheAtomic(
     lastRound?: CatalogCacheRecord["lastRound"];
   },
 ): Promise<boolean> {
-  // Unpredictable on purpose. `${path}.${process.pid}.tmp` was both the path and
-  // the pid: on a shared machine another local user could pre-create that exact
-  // name as a symlink and have `writeFile` follow it.
+  // Unpredictable, so another local user cannot plant a symlink under the staged name.
   const temporary = join(dirname(path), `.catalog.${randomUUID()}.tmp`);
   try {
-    // 0700/0600 rather than the umask default: the file records which models
-    // this user hides and when each was last probed, which is nobody else's
-    // business on a multi-user host.
+    // Private to the user: it records which models they probe and when.
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     const payload: Record<string, unknown> = {
       version: CACHE_VERSION,
       fetchedAt: record.fetchedAt,
       models: record.models,
     };
-    // Probe fields are omitted until a round has something to record, so a
-    // never-probed cache keeps exactly the file shape it had before probing
-    // existed (and a catalogue sync must carry the current verdicts forward
-    // rather than silently dropping them).
+    // Omitted until a round has something to record.
     if (record.probes !== undefined && Object.keys(record.probes).length > 0) payload.probes = record.probes;
     if (record.lastProbeAt !== undefined && record.lastProbeAt > 0) payload.lastProbeAt = record.lastProbeAt;
     const round = record.lastRound;
@@ -276,13 +232,8 @@ export async function writeCacheAtomic(
     await rename(temporary, path);
     return true;
   } catch {
-    // A cache we cannot persist is a performance loss, never a failure.
-    //
-    // But the staged file is OURS: on Windows a rename onto a target that is
-    // being written concurrently fails with EPERM/EBUSY, and leaving the staged
-    // copy behind means a crash loop accumulates one partial per attempt in the
-    // user's own cache directory
-    // test rather than by inspection).
+    // A cache that cannot be written costs speed, nothing else. The staged file is removed, or
+    // repeated failures (a locked target on Windows) would pile up copies.
     await rm(temporary, { force: true }).catch(() => undefined);
     return false;
   }

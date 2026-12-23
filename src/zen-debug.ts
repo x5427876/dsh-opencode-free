@@ -1,3 +1,4 @@
+/** Opt-in debug log. Sizes, kinds and allowlisted fields only, never content or credentials. */
 import { getCurrentTools } from "@earendil-works/pi-ai";
 import { anonGateMarker } from "./zen-failures.js";
 import { ANONYMOUS_KEY } from "./zen-identity.js";
