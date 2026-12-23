@@ -110,19 +110,17 @@ test('a latest that is not newer is a no-op', { skip }, async (t) => {
   assert.equal(result.stdout, 'none')
 })
 
-test('an unchanged request format reports same and --apply moves the followed version', { skip }, async (t) => {
-  const baseline = await recordedBaseline(t)
-  assert.equal((await check(t, { baseline })).stdout, 'same 2.4.3')
-  const applied = await check(t, { baseline, args: ['--apply'] })
-  assert.equal(applied.status, 0, applied.stderr)
-  assert.equal(applied.stdout, 'same 2.4.3')
-  assert.match(await applied.read('src/zen-provider.ts'), /OPENCODE_CLI_VERSION = "2\.4\.3"/)
-  assert.equal(JSON.parse(await applied.read('docs/opencode-cli-baseline.json')).cliVersion, '2.4.3')
+test('an unchanged request format reports same and changes no file', { skip }, async (t) => {
+  const result = await check(t, { baseline: await recordedBaseline(t) })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout, 'same 2.4.3')
+  assert.match(await result.read('src/zen-provider.ts'), /OPENCODE_CLI_VERSION = "2\.4\.2"/)
+  assert.equal(JSON.parse(await result.read('docs/opencode-cli-baseline.json')).cliVersion, '2.4.2')
 })
 
 test('a changed tool reports changed, writes the capture with --out and leaves the baseline', { skip }, async (t) => {
   const baseline = await recordedBaseline(t)
-  const result = await check(t, { baseline, tools: [{ ...READ, description: 'Read any file.' }], args: ['--apply', '--out', 'capture.json'] })
+  const result = await check(t, { baseline, tools: [{ ...READ, description: 'Read any file.' }], args: ['--out', 'capture.json'] })
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, 'changed 2.4.3\ntool read: description changed')
   assert.equal(JSON.parse(await result.read('capture.json')).tools[0].description, 'Read any file. Work in <workdir>.')
@@ -132,7 +130,7 @@ test('a changed tool reports changed, writes the capture with --out and leaves t
 
 test('a baseline model gone from the free list is captured with another model and not compared', { skip }, async (t) => {
   const baseline = await recordedBaseline(t)
-  const result = await check(t, { baseline, free: ['b-free', 'a-free'], args: ['--apply'] })
+  const result = await check(t, { baseline, free: ['b-free', 'a-free'] })
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, 'rebaseline 2.4.3\nbaseline model deepseek-v4.1-flash-free is not in the official free list; captured with a-free')
   assert.equal(JSON.parse(await result.read('docs/opencode-cli-baseline.json')).model, 'deepseek-v4.1-flash-free')

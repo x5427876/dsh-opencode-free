@@ -24,21 +24,19 @@ hand; an Agent never runs `npm publish`.
 ### Only when DSH compatibility changes
 
 `pnpm dsh:latest` prints `none` or `bump <version>` for npm's DSH `latest`
-([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). The daily **Track DSH latest**
-workflow runs it and, on a new version, opens or updates one pull request that
-moves the pin with `scripts/dsh-bump.mjs` and reports `pnpm run check` and the
-offline replay. The bump also sets each non-DSH peer the adapter depends on
-(pi-ai, schemastery) to the adapter's range. It needs the repository setting
-"Allow GitHub Actions to create and approve pull requests". That pull request is
-a candidate: the steps below, the remaining peers, and the compat run still apply.
+([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). The **Daily upstream check** workflow
+runs it and, on a new version, opens or updates one pull request that moves the pin
+with `scripts/dsh-bump.mjs` and reports `pnpm run check`, the offline replay and the
+live checks ([ADR-0011](adr/0011-daily-live-check.md)). The bump also sets each non-DSH
+peer the adapter depends on (pi-ai, schemastery) to the adapter's range. It needs the
+repository setting "Allow GitHub Actions to create and approve pull requests". That
+pull request is a candidate: the reading below and the remaining peers still need a
+person. When the pull request reports every step passed, its live results count for
+step 2.3 below as long as the packaged source has not changed since.
 
-The daily **Track OpenCode CLI** workflow does the same for the official CLI with
-`pnpm opencode:check` ([upgrade evaluation, step 4](upgrade-evaluation.md#4-check-the-official-cli-payload)):
-an unchanged request format opens a pull request that moves `OPENCODE_CLI_VERSION`,
-and a changed one opens an issue. Merge an unchanged-format pull request without a
-release: it only moves the version in the User-Agent, which the gate does not
-admit on ([protocol notes](protocol-notes.md)), and the next release carries it. A
-CLI change needs its own release only when the plugin's request content changes.
+The same workflow asks Zen daily whether it still answers the plugin, and keeps one
+issue open while anything did not succeed. A new OpenCode CLI release is not a reason
+to change or release the plugin; an observed admission refusal is.
 
 Inspect the target's release notes and exact package manifests, not moving master:
 

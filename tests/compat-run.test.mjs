@@ -816,18 +816,26 @@ test('unsupported official conversational transports remain unverified targets',
   assert.deepEqual(runs(), [])
 })
 
-for (const [label, data] of [
-  ['a missing price', [official('new-chat'), { id: 'uncertain', type: 'chat' }]],
-  ['a non-numeric price', [official('new-chat'), official('uncertain', { cost: { text: { input: { price: 'free' }, output: { price: 0 } } } })]],
-]) test(`official list with ${label} cannot produce a complete pass`, async () => {
-  const { fetchCompatCatalogue } = await import('../scripts/compat-catalogue.mjs')
-  const { deps, runs } = world({ zenIds: ['new-chat'] })
-  deps.catalogue = () => fetchCompatCatalogue({ fetchImpl: officialFetch(data) })
-  const { exitCode, report } = await runCompat({ dsh: PIN }, deps)
-  assert.equal(exitCode, 2)
-  assert.deepEqual(report.catalogue.unresolved, [{ id: 'uncertain', reason: 'official price missing' }])
-  assert.ok(!runs().some(row => row.model === 'uncertain'))
-})
+const unpriced = id => ({ id, type: 'chat' })
+const badPrice = id => official(id, { cost: { text: { input: { price: 'free' }, output: { price: 0 } } } })
+
+for (const [label, entry] of [['a missing price', unpriced], ['a non-numeric price', badPrice]]) {
+  test(`${label} blocks a complete pass only when the model may still be free`, async () => {
+    const { fetchCompatCatalogue } = await import('../scripts/compat-catalogue.mjs')
+    const check = async (id, docs) => {
+      const { deps, runs } = world({ zenIds: ['new-chat'] })
+      deps.catalogue = () => fetchCompatCatalogue({ fetchImpl: officialFetch([official('new-chat'), entry(id)], docs) })
+      const { exitCode, report } = await runCompat({ dsh: PIN }, deps)
+      assert.ok(!runs().some(row => row.model === id))
+      return { exitCode, unresolved: report.catalogue.unresolved, excluded: report.catalogue.excluded.map(row => [row.id, row.reason]) }
+    }
+    const missing = id => [{ id, reason: 'official price missing' }]
+    assert.deepEqual(await check('vendor-pro'), { exitCode: 0, unresolved: [], excluded: [['vendor-pro', 'no published price']] })
+    assert.deepEqual(await check('vendor-free'), { exitCode: 2, unresolved: missing('vendor-free'), excluded: [] })
+    assert.deepEqual(await check('decision-free'), { exitCode: 2, unresolved: missing('decision-free'), excluded: [] })
+    assert.deepEqual(await check('vendor-pro', 503), { exitCode: 2, unresolved: missing('vendor-pro'), excluded: [] })
+  })
+}
 
 test('plain final text cannot impersonate host tool execution in L2', async () => {
   const { deps } = world({ replies: { 'alpha-free': [request => {

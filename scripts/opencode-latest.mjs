@@ -3,118 +3,34 @@
 // (nothing goes to Zen and no anonymous quota is spent) and compares its fingerprint
 // with the committed capture baseline.
 //
-//   node scripts/opencode-latest.mjs [--apply] [--out <file>] [--timeout <seconds>]
+//   node scripts/opencode-latest.mjs [--out <file>] [--timeout <seconds>]
 //   node scripts/opencode-latest.mjs --rebaseline
 //
 // Prints `none`, `same <version>`, `changed <version>` or `rebaseline <version>`,
-// followed by one line per difference. `--apply` records a `same` release as the
-// new baseline and moves the plugin's CLI version to it. `--rebaseline` captures the
-// version the plugin follows now and writes it as the baseline. Any failure exits 2
-// with nothing on stdout, so a broken check is never read as "no change".
-import { spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+// followed by one line per difference. `--rebaseline` captures the version the plugin
+// follows now and writes it as the baseline. Any failure exits 2 with nothing on
+// stdout, so a broken check is never read as "no change". The daily live check runs
+// this only after Zen refused the plugin while admitting the official CLI (ADR 0011).
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { DEFAULT_MODEL, isolatedCli, latestCli, officialBinary, officialFreeModels, unverified } from './opencode-cli.mjs'
 import { compareFingerprints, fingerprintOf } from './opencode-fingerprint.mjs'
 import { compare, parse } from './semver.mjs'
 
-const DIST_TAGS = 'https://registry.npmjs.org/-/package/@opencode/cli/dist-tags'
-const RELEASES = 'https://github.com/anomalyco/opencode/releases/download'
-const OFFICIAL_MODELS = 'https://opencode.ai/inference/openai/v1/models'
 const VERSION_SOURCE = 'src/zen-provider.ts'
 const VERSION_CONSTANT = /export const OPENCODE_CLI_VERSION = "([^"]+)";/
 const BASELINE = 'docs/opencode-cli-baseline.json'
-const DEFAULT_MODEL = 'deepseek-v4.1-flash-free'
 /** The provider path the capture config sets; the official one is read from the model list. */
 const BASE_PATH = '/inference/v1'
-
-const ASSETS = {
-  'linux-x64': 'opencode-linux-x64.tar.gz',
-  'linux-arm64': 'opencode-linux-arm64.tar.gz',
-  'darwin-arm64': 'opencode-darwin-arm64.zip',
-  'darwin-x64': 'opencode-darwin-x64.zip',
-}
-
-function unverified(message) {
-  const error = new Error(`${message}; the OpenCode CLI request format is unverified.`)
-  error.exitCode = 2
-  throw error
-}
-
-async function fetchOk(url, what, options = {}) {
-  let response
-  try {
-    response = await fetch(url, { signal: AbortSignal.timeout(options.timeout ?? 15_000), headers: options.headers })
-  } catch {
-    unverified(`${what} failed (network or timeout)`)
-  }
-  if (!response.ok) unverified(`${what} answered HTTP ${response.status}`)
-  return response
-}
-
-async function jsonOf(response, what) {
-  try {
-    return await response.json()
-  } catch {
-    unverified(`${what} returned invalid JSON`)
-  }
-}
-
-async function latestCli() {
-  const tags = await jsonOf(await fetchOk(DIST_TAGS, 'npm query'), 'npm query')
-  if (!parse(tags?.latest)) unverified('npm metadata has no valid latest version')
-  return tags.latest
-}
 
 function followedVersion() {
   const version = VERSION_CONSTANT.exec(readFileSync(VERSION_SOURCE, 'utf8'))?.[1]
   if (!parse(version)) unverified(`${VERSION_SOURCE} has no valid OPENCODE_CLI_VERSION`)
   return version
-}
-
-/** Free conversational models in the official list, with their Chat Completions `base_url`. */
-async function officialFreeModels(cliVersion) {
-  const body = await jsonOf(
-    await fetchOk(OFFICIAL_MODELS, 'official model list', { headers: { Authorization: 'Bearer public', 'User-Agent': `opencode/latest/${cliVersion}/cli`, 'x-opencode-client': 'cli' } }),
-    'official model list',
-  )
-  if (!Array.isArray(body?.data)) unverified('official model list schema changed')
-  const zero = value => value === undefined || value === 0
-  return body.data
-    .filter(entry => typeof entry?.id === 'string' && entry.type === 'chat')
-    .filter(({ cost }) => cost?.text?.input?.price === 0 && cost?.text?.output?.price === 0 && zero(cost.text.input.cache?.read) && zero(cost.text.input.cache?.write))
-    .map(entry => ({ id: entry.id, baseUrl: entry.api?.['chat-completions']?.base_url ?? entry.api?.responses?.base_url ?? null }))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-}
-
-/** Downloads the release asset for this host, checks it against SHA256SUMS and unpacks it. */
-async function officialBinary(version, platform, root) {
-  const asset = ASSETS[platform]
-  if (!asset) unverified(`no OpenCode CLI release asset for ${platform}`)
-  const sums = await (await fetchOk(`${RELEASES}/v${version}/SHA256SUMS`, 'SHA256SUMS download')).text()
-  const expected = sums.split('\n').map(line => line.trim().split(/\s+/)).find(([, name]) => name?.replace(/^\*/, '') === asset)?.[0]
-  if (!/^[\da-f]{64}$/i.test(expected ?? '')) unverified(`SHA256SUMS has no entry for ${asset}`)
-  const bytes = Buffer.from(await (await fetchOk(`${RELEASES}/v${version}/${asset}`, `${asset} download`, { timeout: 300_000 })).arrayBuffer())
-  if (createHash('sha256').update(bytes).digest('hex') !== expected.toLowerCase()) unverified(`${asset} does not match SHA256SUMS`)
-  const archive = join(root, asset)
-  const unpacked = join(root, 'cli')
-  mkdirSync(unpacked)
-  writeFileSync(archive, bytes)
-  const result = asset.endsWith('.zip')
-    ? spawnSync('unzip', ['-q', archive, '-d', unpacked])
-    : spawnSync('tar', ['-xzf', archive, '-C', unpacked])
-  if (result.status !== 0) unverified(`${asset} could not be unpacked`)
-  const find = dir => readdirSync(dir).flatMap(name => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? find(path) : name === 'opencode' ? [path] : []
-  })
-  const binary = find(unpacked)[0]
-  if (!binary) unverified(`${asset} has no opencode binary`)
-  chmodSync(binary, 0o755)
-  return binary
 }
 
 function respond(request, response) {
@@ -159,23 +75,12 @@ async function captureMainRequest(binary, model, root, timeoutSeconds) {
     })
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const dirs = Object.fromEntries(['work', 'home', 'config', 'data', 'cache', 'state'].map(name => [name, join(root, name)]))
-  for (const dir of Object.values(dirs)) mkdirSync(dir)
+  const { dirs, env } = isolatedCli(root)
   mkdirSync(join(dirs.config, 'opencode'))
   writeFileSync(join(dirs.config, 'opencode', 'opencode.json'), JSON.stringify({
     $schema: 'https://opencode.ai/config.json',
     provider: { opencode: { options: { baseURL: `http://127.0.0.1:${server.address().port}${BASE_PATH}` } } },
   }))
-  // Only these variables reach the CLI, so no key or user configuration leaks into the capture.
-  const env = {
-    PATH: process.env.PATH,
-    HOME: dirs.home,
-    XDG_CONFIG_HOME: dirs.config,
-    XDG_DATA_HOME: dirs.data,
-    XDG_CACHE_HOME: dirs.cache,
-    XDG_STATE_HOME: dirs.state,
-    OPENCODE_DISABLE_AUTOUPDATE: '1',
-  }
   try {
     await new Promise((resolve, reject) => {
       const child = spawn(binary, ['run', '--standalone', '--auto', '-m', `opencode/${model}`, 'say hi'], { cwd: dirs.work, env, stdio: 'ignore' })
@@ -214,11 +119,6 @@ function writeBaseline(version, print) {
   writeFileSync(BASELINE, `${JSON.stringify({ cliVersion: version, ...print }, null, 2)}\n`)
 }
 
-function moveFollowedVersion(version) {
-  const source = readFileSync(VERSION_SOURCE, 'utf8')
-  writeFileSync(VERSION_SOURCE, source.replace(VERSION_CONSTANT, `export const OPENCODE_CLI_VERSION = "${version}";`))
-}
-
 async function fingerprintRelease(version, preferredModel, timeoutSeconds) {
   const platform = `${process.platform}-${process.arch}`
   const free = await officialFreeModels(version)
@@ -235,7 +135,7 @@ async function fingerprintRelease(version, preferredModel, timeoutSeconds) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { apply: { type: 'boolean' }, rebaseline: { type: 'boolean' }, out: { type: 'string' }, timeout: { type: 'string', default: '120' } } })
+  const { values } = parseArgs({ options: { rebaseline: { type: 'boolean' }, out: { type: 'string' }, timeout: { type: 'string', default: '120' } } })
   const timeoutSeconds = Number(values.timeout)
   if (!(timeoutSeconds > 0)) unverified('--timeout must be a positive number of seconds')
   const followed = followedVersion()
@@ -259,16 +159,12 @@ async function main() {
   const print = await fingerprintRelease(latest, baseline.model, timeoutSeconds)
   if (values.out) writeFileSync(values.out, `${JSON.stringify({ cliVersion: latest, ...print }, null, 2)}\n`)
   const result = compareFingerprints(baseline, print)
-  if (result.kind === 'same' && values.apply) {
-    writeBaseline(latest, print)
-    moveFollowedVersion(latest)
-  }
   console.log([`${result.kind} ${latest}`, ...result.lines].join('\n'))
 }
 
 try {
   await main()
 } catch (error) {
-  console.error(error.exitCode ? error.message : `OpenCode CLI check could not finish (${error.message}); the OpenCode CLI request format is unverified.`)
+  console.error(`${error.message}; the OpenCode CLI request format is unverified.`)
   process.exitCode = 2
 }

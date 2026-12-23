@@ -5,7 +5,8 @@
 CI 的共用 IP 讓匿名 bucket 幾乎必然是乾的，結果沒有意義；把 429 算失敗，
 流程會永遠是紅的，開發者學會忽略它。
 
-**Status**: accepted
+**Status**: accepted；「只在本機手動跑」已由 [ADR-0011](0011-daily-live-check.md) 部分取代：每日 workflow 會送少量
+真實請求，push 與 PR 的 CI 仍不送。
 
 **Considered Options**:
 - 進 CI、429 算失敗：自動化，但結果取決於同一出口 IP 上別人的用量，不可重現。

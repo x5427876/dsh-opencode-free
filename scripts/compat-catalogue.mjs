@@ -24,13 +24,13 @@ async function fetchOfficialEntries(fetchImpl) {
 
 const rate = value => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
 
-/** One official entry → free target, paid/non-conversational exclusion, or an unresolved answer. */
+/** One official entry → free target, paid/non-conversational exclusion, or an id without a readable price. */
 function classifyEntry(entry) {
   if (entry.type !== 'chat') return { excluded: { id: entry.id, reason: 'non-conversational', source: OFFICIAL_MODELS } }
   const text = entry.cost?.text
   const required = [rate(text?.input?.price), rate(text?.output?.price)]
   const cache = [text?.input?.cache?.read, text?.input?.cache?.write].filter(value => value !== undefined).map(rate)
-  if (required.includes(null) || cache.includes(null)) return { unresolved: { id: entry.id, reason: 'official price missing' } }
+  if (required.includes(null) || cache.includes(null)) return { unpriced: entry.id }
   if ([...required, ...cache].some(value => value > 0)) return { excluded: { id: entry.id, reason: 'paid', source: OFFICIAL_MODELS } }
   const api = entry.api ?? {}
   const key = Object.keys(TRANSPORTS).find(name => api[name] !== undefined)
@@ -67,8 +67,7 @@ function docsFreeIds(html) {
 }
 
 /** Warnings where the documentation page and the official list disagree on what is free. */
-function crossCheck(html, freeIds) {
-  const docs = docsFreeIds(html)
+function crossCheck(docs, freeIds) {
   const warnings = []
   const inDocsOnly = [...docs].filter(id => !freeIds.has(id)).sort()
   const inListOnly = [...freeIds].filter(id => !docs.has(id)).sort()
@@ -80,25 +79,35 @@ function crossCheck(html, freeIds) {
 export async function fetchCompatCatalogue({ fetchImpl = fetch, now = () => new Date() } = {}) {
   const entries = await fetchOfficialEntries(fetchImpl)
   const at = now().toISOString()
-  const targets = [], excluded = [], unresolved = []
+  const targets = [], excluded = [], unpriced = []
   for (const entry of new Map(entries.map(entry => [entry.id, entry])).values()) {
     const result = classifyEntry(entry)
     if (result.target) targets.push(result.target)
     else if (result.excluded) excluded.push(result.excluded)
-    else unresolved.push(result.unresolved)
+    else unpriced.push(result.unpriced)
   }
   const free = targets.map(target => target.id).sort()
   // Volatile fields (`created`) are left out, so the digest names the free set itself.
   const digest = createHash('sha256').update(JSON.stringify(targets.map(target => entries.find(entry => entry.id === target.id)).sort((a, b) => (a.id < b.id ? -1 : 1)).map(({ id, cost, api }) => ({ id, cost, api: Object.keys(api ?? {}).sort() })))).digest('hex')
   const warnings = []
   let docsStatus = 'ok'
+  let docsFree
   try {
     const response = await fetchImpl(OFFICIAL_DOCS, { signal: AbortSignal.timeout(30000) })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    warnings.push(...crossCheck(await response.text(), new Set(free)))
+    docsFree = docsFreeIds(await response.text())
+    warnings.push(...crossCheck(docsFree, new Set(free)))
   } catch (error) {
     docsStatus = 'unavailable'
     warnings.push(`documentation cross-check unavailable: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  // An entry without a price is not free (ADR 0005), so it is no target. It blocks a
+  // complete result only when something still says it may be free: its name, the
+  // documentation page, or that page being unavailable to say otherwise.
+  const unresolved = []
+  for (const id of unpriced) {
+    if (docsFree === undefined || docsFree.has(id) || id.endsWith('-free')) unresolved.push({ id, reason: 'official price missing' })
+    else excluded.push({ id, reason: 'no published price', source: OFFICIAL_MODELS })
   }
   return {
     zenIds: [...new Set(entries.map(entry => entry.id))],

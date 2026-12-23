@@ -57,7 +57,7 @@ External links point to moving branches reviewed for this baseline, not frozen s
 | Q2 | MUST | Add or update behavior tests for non-trivial behavior changes. Bug fixes include a reproducing case. | Map changes to tests; run affected cases first. |
 | Q3 | MUST | Critical tests cover model visibility, dead verdicts only after all channels refuse, anonymous-tool rewriting and restoration, cache fallback, unloading, and UI states. Text-presence checks alone are insufficient. | Inspect success, refusal, and failure cases for each behavior; record missing cases in the gap ledger. |
 | Q4 | MUST | CI checks types, offline tests, and package creation. Report type, fixture, artifact, actual-host, and live verification separately. | Check workflows and command results; explicitly identify checks not run. |
-| Q5 | SHOULD | Do not set arbitrary coverage thresholds; add cases according to risk. Keep live checks separate from default CI and send real requests only with explicit authorization. | Review uncovered risks; record live-check scope and quota cost. |
+| Q5 | SHOULD | Do not set arbitrary coverage thresholds; add cases according to risk. Keep live checks separate from default CI and send real requests only with explicit authorization or from the daily workflow (ADR-0011). | Review uncovered risks; record live-check scope and quota cost. |
 
 ## 5. Security and Logging
 
