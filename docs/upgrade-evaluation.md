@@ -26,23 +26,21 @@ equal `package.json` `version`, and the pinned DSH is the one the README names.
 If local is behind, pull first. If a tag or Release is missing, the previous
 release is incomplete; report it before planning an upgrade.
 
-## 2. Find the latest official DSH release
+## 2. Find the DSH release to follow
 
 ```sh
-gh release list -R deepseek-ai/deepseek-harness --limit 15
-npm view @deepseek-ai/dsh-llm dist-tags --json
+pnpm dsh:latest                                    # none, or bump <version>
+npm view @deepseek-ai/dsh dist-tags --json
 ```
 
+- The target is npm's `@deepseek-ai/dsh` `latest`, whatever its track, and nothing else
+  ([ADR-0010](adr/0010-exact-pin-tracks-latest.md)). Newer `next`, `alpha` or GitHub
+  releases are not targets until they become `latest`; do not report them as pending work.
+  Read the tag of `@deepseek-ai/dsh` itself: other DSH packages move `latest` separately.
 - Official releases are tagged `dsh-v<version>`. Read the notes of **every**
   release between the pinned version and the target, not only the newest:
   `gh release view dsh-v<version> -R deepseek-ai/deepseek-harness`.
-- The `latest` npm dist-tag has lagged behind the real release line; do not
-  use it alone. Compare the GitHub list with the `next` (release candidates)
-  and `alpha` tags.
-- Target the newest release on the same track as the current pin (rc to rc,
-  stable to stable). Name any newer alpha or other track in the report, but do
-  not target it unless the maintainer asks.
-- If the pin is already the newest on its track, stop: no upgrade is needed.
+- If `pnpm dsh:latest` prints `none`, stop: no upgrade is needed.
 
 ## 3. List the official free models
 
@@ -198,8 +196,7 @@ Reply with one message that contains:
 
 1. **Current state:** local and remote SHAs, newest tag and Release, plugin
    version, pinned DSH.
-2. **Official latest:** newest release per track, its date, and the target
-   chosen with the reason. Also the newest official v2 CLI release, whether its
+2. **Official latest:** the DSH version npm's `latest` names and its date. Also the newest official v2 CLI release, whether its
    payload differs from the plugin's signals, and the replay result.
 3. **Assessment:** the class from step 5, the evidence (which packages were
    compared, which notes were read) and what remains unproven.
