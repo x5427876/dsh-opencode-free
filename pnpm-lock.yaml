@@ -15,8 +15,8 @@ importers:
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(e8f640f7d04224d01298635bba370dcb)
       '@deepseek-ai/schemastery':
-        specifier: ~3.20.0
-        version: 3.20.0
+        specifier: ~3.20.1
+        version: 3.20.1
       '@earendil-works/pi-ai':
         specifier: ^1.9.0
         version: 1.10.0(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.21.3)(zod@4.6.6)
@@ -142,9 +142,6 @@ packages:
       '@deepseek-ai/cordis-plugin-loader':
         optional: true
 
-  '@deepseek-ai/cosmokit@1.10.0':
-    resolution: {integrity: sha512-VsMEVAWWunVrksLYkVQAsfi/HXRswXaxzW3uP2ChLbTE6KWWXC9TbLYab3mYH2Mjrt10eIpN/+8HjhK22FQ8EQ==}
-
   '@deepseek-ai/cosmokit@1.10.1':
     resolution: {integrity: sha512-Bt+qKeTm3T+07KAgycJ4CovtSOBeb3XVxqDGa6tKj/UR7qaw2qFeXvGEzdfziQ2pBNSEO21myoREMI6Yy4XyxA==}
 
@@ -250,9 +247,6 @@ packages:
     resolution: {integrity: sha512-NZ8xvLNJ1uXnCmLDr+wx/M4YEgaLQTrkUw5H5r17Qni4bUVTlz8s/onM5weWk7v0SWAyDbUa6bF4EmzlPQC16Q==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.1
-
-  '@deepseek-ai/schemastery@3.20.0':
-    resolution: {integrity: sha512-5jjK2uORfj3SK+mcoK+4gBCIDxuoL1mI3BQ5IDoAgRBQE98Znuxg6CBsyJAebuQY5iVbRfACFzggUg7qVW9B+Q==}
 
   '@deepseek-ai/schemastery@3.20.1':
     resolution: {integrity: sha512-VO/7ZNkNYFUgyZu/ncJBvBmSI6K9WIdUbPByaFxHHANPS+89XTOYBNffU3MWJv6V9ZT0LfmaQDHzW8G8zrxZOQ==}
@@ -924,8 +918,6 @@ snapshots:
       '@deepseek-ai/cosmokit': 1.10.1
       '@standard-schema/spec': 1.1.0
 
-  '@deepseek-ai/cosmokit@1.10.0': {}
-
   '@deepseek-ai/cosmokit@1.10.1': {}
 
   '@deepseek-ai/dsh-attachment@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))':
@@ -1041,11 +1033,6 @@ snapshots:
   '@deepseek-ai/dsh-util-values@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.1
-
-  '@deepseek-ai/schemastery@3.20.0':
-    dependencies:
-      '@deepseek-ai/cosmokit': 1.10.0
-      '@standard-schema/spec': 1.1.0
 
   '@deepseek-ai/schemastery@3.20.1':
     dependencies:
