@@ -160,12 +160,7 @@ test('registers opencode-zen-free through the PiAiAdapter seam', async () => {
   plugin.apply(fakeCtx, {})
   assert.deepEqual(registered[0][0], [PROVIDER_ID])
   assert.ok(registered[0][1] instanceof PiAiAdapter)
-  // The warm read is fire-and-forget, so wait for it rather than for a tick count.
-  let advertised = []
-  for (let attempt = 0; attempt < 200 && advertised.length === 0; attempt++) {
-    advertised = await registered[0][1].listModels(PROVIDER_ID)
-    if (advertised.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
-  }
+  const advertised = await registered[0][1].listModels(PROVIDER_ID)
   // The same SET: the adapter offers exactly the models the provider does.
   // Order is asserted separately below, because this test builds a bare
   // provider with no catalogue behind it — in the real wiring both lists come

@@ -98,11 +98,7 @@ export const template = () => ({
 export const ids = (models) => models.map((m) => m.id)
 export const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-/**
- * The warm start is deliberately fire-and-forget (a container must answer
- * synchronously), so how many turns a `readFile` takes is not a contract.
- * Poll for the condition instead of betting on a tick count.
- */
+/** Poll for a condition reached in the background instead of betting on a tick count. */
 export async function waitFor(predicate, attempts = 100) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (predicate()) return true

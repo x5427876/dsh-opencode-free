@@ -24,6 +24,11 @@ export const OPENCODE_PROJECT = createHash("sha1").update("global").digest("hex"
 /** The literal credential the free tier runs on; there is no other. */
 export const ANONYMOUS_KEY = "public";
 
+/** The key a request is sent with: the given one, or the anonymous key when there is none. */
+export function effectiveApiKey(key: unknown): string {
+  return typeof key === "string" && key.trim() ? key : ANONYMOUS_KEY;
+}
+
 /**
  * The part of the identity that does not change per request. It sits on the provider, the model
  * and the resolved auth, so calls that bypass the request path still look like OpenCode.
@@ -158,7 +163,7 @@ export async function resolveZenApiKey(input: {
     envKey = undefined;
   }
   if (envKey) return { apiKey: envKey, source: ZEN_API_KEY_ENV };
-  return { apiKey: "public", source: "Anonymous free tier" };
+  return { apiKey: ANONYMOUS_KEY, source: "Anonymous free tier" };
 }
 
 /**

@@ -24,7 +24,7 @@ import { createCatalog } from "./catalog.js";
 import { cachePath } from "./catalog-cache.js";
 import type { Catalog } from "./catalog.js";
 import type { FetchLike, FetchLikeResponse } from "./catalog-list.js";
-import { PROVIDER_ID, ZEN_API_KEY_ENV } from "./zen-identity.js";
+import { ANONYMOUS_KEY, PROVIDER_ID, ZEN_API_KEY_ENV } from "./zen-identity.js";
 import { builtinFreeModels, builtinKnownApis, catalogTemplate } from "./zen-models.js";
 import { patchCompatDirectTransport, patchGlobalFetchForZen, patchNodeHttpForZen } from "./zen-patches.js";
 import { probeModel } from "./zen-probe.js";
@@ -311,7 +311,7 @@ export function apply(ctx: HostContext, config?: Config): void {
     probe: async (model) =>
       await probeModel(model, {
         provider: provider as unknown as ProbeStreamer,
-        apiKey: getConfigKey() ?? "public",
+        apiKey: getConfigKey() ?? ANONYMOUS_KEY,
       }),
   });
   registerCatalogRoutes(ctx, catalog);
@@ -358,7 +358,7 @@ export function apply(ctx: HostContext, config?: Config): void {
     auth,
     resolveApiKey: async (route: string) => {
       if (route !== PROVIDER_ID) return undefined;
-      return getConfigKey() ?? "public";
+      return getConfigKey() ?? ANONYMOUS_KEY;
     },
     resolveAttachments: () => ctx.get("attachments"),
   } as unknown as PiAiAdapterOptions);

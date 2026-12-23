@@ -3,8 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { Api, FetchFunction, Model, StreamOptions } from "@earendil-works/pi-ai";
 import { getApiProvider, registerApiProvider } from "@earendil-works/pi-ai/compat";
-import { applyAnonymousToolGate } from "./zen-admission.js";
-import { swapCompactionPrompt, toTranscript } from "./zen-compaction.js";
+import { admitContext } from "./zen-admission.js";
 import { debugLog, identitySummary, shapeSummary } from "./zen-debug.js";
 import { createTransportRecorder } from "./zen-fetch.js";
 import { withGuidance } from "./zen-guidance.js";
@@ -62,8 +61,7 @@ export function patchCompatDirectTransport(getSessionId: SessionGetter = () => u
       return (model: Model<Api>, context: never, options: StreamOptions) => {
         if ((model as Model<Api>).provider !== PROVIDER_ID)
           return origStream(model as never, context as never, options as never);
-        const key = (options as { apiKey?: unknown } | undefined)?.apiKey;
-        const gate = applyAnonymousToolGate(swapCompactionPrompt(toTranscript(context), key), key);
+        const gate = admitContext(context, options);
         const ctx = gate.context;
         const recorder = createTransportRecorder(
           options?.fetch as FetchFunction | undefined,
@@ -243,9 +241,10 @@ export function applyZenHeadersToNodeHeaders(
     existing && ZEN_SESSION_PATTERN.test(existing) ? existing : sessionHeader(getSessionId() ?? GUARD_FALLBACK_SESSION);
   const perSession = sessionIdentity(session);
   for (const name of ZEN_IDENTITY_HEADERS) {
+    if (name === "Authorization" && readNodeHeader(out, "authorization")) continue;
     const want =
       name === "Authorization"
-        ? `Bearer ${readNodeHeader(out, "authorization") ? String(readNodeHeader(out, "authorization")).replace(/^Bearers+/i, "") : ANONYMOUS_KEY}`
+        ? `Bearer ${ANONYMOUS_KEY}`
         : name === "User-Agent"
           ? OPENCODE_USER_AGENT
           : name === "x-opencode-client"
@@ -253,7 +252,6 @@ export function applyZenHeadersToNodeHeaders(
             : name === "x-opencode-project"
               ? OPENCODE_PROJECT
               : perSession[name];
-    if (name === "Authorization" && readNodeHeader(out, "authorization")) continue;
     set(name, want);
   }
   return out;

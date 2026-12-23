@@ -445,9 +445,6 @@ test('a dead verdict from before the channel sweep is re-checked, and can come b
       fetchImpl: scriptedFetch([]),
       probe,
     })
-    // The warm start is fire-and-forget; probing before it lands reads an empty
-    // verdict history, which is not what this test is about.
-    await waitFor(() => reopened.current().source === 'official')
     pastProbeFloor(clock)
     await reopened.forceProbes()
     assert.ok(probe.calls.includes('big-pickle'), 'an unswept dead verdict is re-checked')
@@ -485,10 +482,6 @@ test('a dead verdict that survives the sweep stays out for good', async () => {
       fetchImpl: scriptedFetch([]),
       probe,
     })
-    // The warm start is fire-and-forget: probing before it lands reads an
-    // empty verdict history, and probing while it lands mutates the map
-    // mid-round. Either way the assertion below is about a different thing.
-    await waitFor(() => reopened.probeProgress().total > 0 || reopened.current().source === 'official')
     pastProbeFloor(clock)
     await reopened.forceProbes()
     assert.ok(probe.calls.includes('big-pickle'), 'the legacy verdict was re-checked once')
@@ -612,12 +605,8 @@ test('re-confirming an old death removes nothing and is marked as such', async (
     delete onDisk.probes['big-pickle'].swept
     await writeFile(path, JSON.stringify(onDisk))
 
-    // A manual round is floored at five minutes, and this catalogue carries a
-    // round from a moment ago, so `forceProbes()` would refuse to run and the
-    // re-check would fall to the warm start's fire-and-forget round — which this
-    // test then read whenever it happened to land. Move the clock past the
-    // floor, the way every other test that wants a SECOND round does, so this
-    // one drives the round it is actually about.
+    // A manual round is floored at five minutes, and this catalogue carries a round from a
+    // moment ago, so move the clock past the floor or `forceProbes()` would refuse to run.
     pastProbeFloor(clock)
     const probe = recordingProber({ 'big-pickle': dead })
     const reopened = catalogWith({
@@ -679,12 +668,9 @@ test('a finished round report survives a restart', async () => {
     const before = first.probeProgress()
     assert.ok(before.total > 0, 'the round reported something')
 
-    // A fresh process over the same directory: what the panel sees after a
-    // restart. No round is started here — this test is about what the WARM READ
-    // restores, so the reopened catalog deliberately uses the default clock.
+    // A fresh process over the same directory: what the panel sees after a restart. No round is
+    // started here, so the reopened catalog uses the default clock.
     const reopened = catalogWith({ dir, fetchImpl: scriptedFetch([]), probe })
-    // The warm start is fire-and-forget; poll rather than bet on a tick count.
-    await waitFor(() => reopened.probeProgress().total > 0)
     const after = reopened.probeProgress()
     assert.equal(after.total, before.total, 'the tally is restored, not blank')
     assert.equal(after.running, false, 'a restored round is a finished one, not one to follow')
@@ -1038,8 +1024,6 @@ test('a round can be driven with two plain objects', async () => {
     },
     now: () => 1_700_000_000_000,
     ttlMs: 86_400_000,
-    warmReadTimeoutMs: 2_000,
-    warm: Promise.resolve(),
     template: state.models[0],
     knownApis: undefined,
     probe: async (model) => {
@@ -1075,8 +1059,6 @@ test('a round refuses to ask about a hidden model and leaves it out of scope', a
     },
     now: () => 1_700_000_000_000,
     ttlMs: 86_400_000,
-    warmReadTimeoutMs: 2_000,
-    warm: Promise.resolve(),
     template: state.models[0],
     knownApis: undefined,
     probe: async (m) => {
@@ -1110,8 +1092,6 @@ test('a round that holds no list reads it first and probes what it names', async
       request: undefined,
       now: () => 1_700_000_000_000,
       ttlMs: 86_400_000,
-      warmReadTimeoutMs: 2_000,
-      warm: Promise.resolve(),
       template: template(),
       knownApis: undefined,
       probe: async (m) => {
@@ -1138,8 +1118,6 @@ test('a round that learns nothing leaves the picker alone', async () => {
     },
     now: () => 1_700_000_000_000,
     ttlMs: 86_400_000,
-    warmReadTimeoutMs: 2_000,
-    warm: Promise.resolve(),
     template: state.models[0],
     knownApis: undefined,
     // The tier refused. That is a fact about the caller, not about the model.
@@ -1156,56 +1134,6 @@ test('a round that learns nothing leaves the picker alone', async () => {
   assert.equal(state.probeUntrusted, true, 'but the round is marked untrusted')
   assert.equal(state.probeRun.results['a-free'].code, 'anon-gated', 'and the row still says why')
   assert.equal(state.probeRun.results['a-free'].http, 403)
-})
-
-test('a round waits for the warm cache read before it judges anything', async () => {
-  // The round reads `state.probes` twice: to decide what is already settled,
-  // and to fill `priorVerdict`, which is the only thing that separates a fresh
-  // removal from a re-confirmed old one. Both arrive with the warm read — which
-  // is fire-and-forget, so a round could start before any of it was in memory.
-  // Then every prior verdict reads as "unknown": settled models are re-asked,
-  // and a model removed hours ago is reported as removed just now.
-  //
-  // This is the seam that made it observable. The factory-level case cannot
-  // pin it: whether the read lands first is local filesystem timing, and
-  // removing this wait does not make any other test fail.
-  const state = initialState()
-  state.models = ['a-free'].map((id) => ({ id, name: id, api: 'openai-completions' }))
-
-  const asked = []
-  let settleWarm = () => undefined
-  const warm = new Promise((resolve) => {
-    settleWarm = resolve
-  })
-  const round = runProbeRound(state, {
-    path: join(tmpdir(), 'never-written'),
-    fetchImpl: async () => {
-      throw new Error('no network')
-    },
-    now: () => 1_700_000_000_000,
-    ttlMs: 86_400_000,
-    warmReadTimeoutMs: 2_000,
-    warm,
-    template: state.models[0],
-    knownApis: undefined,
-    probe: async (m) => {
-      asked.push(m.id)
-      return { kind: 'ok' }
-    },
-    hidden: undefined,
-  })
-
-  // Generously past the point where a round that did not wait would have asked.
-  await tick()
-  await tick()
-  await tick()
-  assert.deepEqual(asked, [], 'no model is asked, and no verdict judged, before the cache is in memory')
-  assert.equal(state.probeRun.running, false, 'and no round is announced as in progress')
-
-  settleWarm()
-  await round
-  assert.deepEqual(asked, ['a-free'], 'the round runs once the cache has landed')
-  assert.equal(state.probeRun.done, 1)
 })
 
 test('a catalogue refresh does not overwrite a probe round that is in flight', async () => {

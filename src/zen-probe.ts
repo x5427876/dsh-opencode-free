@@ -10,6 +10,7 @@ import {
   isModelUnavailableFailure,
 } from "./zen-failures.js";
 import { describeTransportCause } from "./zen-fetch.js";
+import { ANONYMOUS_KEY } from "./zen-identity.js";
 
 // The probe asks each model the one question no static field answers: does it still reply? It
 // runs through the provider, never a hand-built request, because the anonymous gate refuses a
@@ -160,7 +161,7 @@ function isCallerScoped(outcome: ProbeOutcome): boolean {
  * one bad model cannot abort a round.
  */
 async function probeOnce(model: Model<Api>, deps: ProbeDeps): Promise<ProbeOutcome> {
-  const apiKey = deps.apiKey?.trim() || "public";
+  const apiKey = deps.apiKey?.trim() || ANONYMOUS_KEY;
   const recorder = createRecordingFetch(deps.fetchImpl ?? globalThis.fetch);
   const context = {
     messages: [{ role: "user", content: PROBE_PROMPT, timestamp: deps.now?.() ?? Date.now() }],
@@ -179,7 +180,7 @@ async function probeOnce(model: Model<Api>, deps: ProbeDeps): Promise<ProbeOutco
       maxTokens: PROBE_MAX_TOKENS,
       // Any reply will do, so ask for the cheapest effort.
       reasoning: "low",
-      onPayload: (payload: unknown) => apiKey === "public" ? enforceAnonymousTools(payload) : payload,
+      onPayload: (payload: unknown) => apiKey === ANONYMOUS_KEY ? enforceAnonymousTools(payload) : payload,
       // The SDK would otherwise retry a 429 twice and spend the shared quota.
       maxRetries: 0,
       signal,

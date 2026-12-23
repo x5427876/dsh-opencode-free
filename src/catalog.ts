@@ -3,7 +3,7 @@
  * timer. A listed model still has to answer the probe; see catalog-round.ts.
  */
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { type ProbeProgressResult, readCacheSync } from "./catalog-cache.js";
+import { type ProbeProgressResult, readCache } from "./catalog-cache.js";
 import { type ModelCapability, modelCapability } from "./catalog-models.js";
 import { probedToday, runProbeSingle } from "./catalog-round.js";
 import {
@@ -82,10 +82,6 @@ export interface Catalog {
   probeProgress(): ProbeProgress;
 }
 
-function effectiveVisible(list: readonly Model<Api>[]): string[] {
-  return list.map((model) => model.id);
-}
-
 export function createCatalog(options: CreateCatalogOptions): Catalog {
   const {
     template,
@@ -100,23 +96,6 @@ export function createCatalog(options: CreateCatalogOptions): Catalog {
 
   const state = initialState();
 
-  /**
-   * Resolves once the warm state.cache read has settled.
-   *
-   * The warm start is deliberately fire-and-forget — a container must answer
-   * synchronously — but that left it free to land AFTER a sync and replace the
-   * fresher section with the older cached one, holding a removed model in the
-   * picker for a whole TTL. `sync(state, deps)` therefore waits for this before fetching.
-   * The wait is one local `readFile` of the state.cache (megabytes, not a download)
-   * and is bounded, so a wedged filesystem delays a sync rather than hanging
-   * it forever.
-   */
-  const WARM_READ_TIMEOUT_MS = 2_000;
-  let settleWarm: () => void = () => undefined;
-  const warm = new Promise<void>((resolve) => {
-    settleWarm = resolve;
-  });
-
   const stale = (): boolean => catalogueIsStale(state.updatedAt, now, ttlMs);
 
   const deps: CatalogDeps = {
@@ -129,18 +108,15 @@ export function createCatalog(options: CreateCatalogOptions): Catalog {
     hidden,
     template,
     knownApis,
-    warmReadTimeoutMs: WARM_READ_TIMEOUT_MS,
-    warm,
   };
 
   // Read once, synchronously: see `readCache`.
-  const found = readCacheSync(path);
+  const found = readCache(path);
   if (found !== null) {
     state.cache = found;
     // Adopted whatever its age: the first read refreshes a stale list in the background.
     adopt(state, deps, found, true);
   }
-  settleWarm();
 
   return {
     current(): CatalogSnapshot {

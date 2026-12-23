@@ -98,29 +98,10 @@ export function planRound(
  */
 export async function runProbeRound(state: CatalogState, deps: CatalogDeps): Promise<void> {
   const { path, hidden, probe } = deps;
-  // A round reads `state.probes` twice — to decide what is already settled, and
-  // to answer `priorVerdict`, which is the only thing that lets it tell a fresh
-  // removal from a re-confirmed old one — and `state.models` to decide what to
-  // ask. All of it arrives with the warm cache read, which is fire-and-forget.
-  //
-  // A round that started before that read landed therefore computed every prior
-  // verdict as "unknown": it re-asked models it already knew the answer for, and
-  // reported old deaths as removals that had just happened. `sync()` already
-  // waits on this same promise for this same reason; a round has to as well.
-  await Promise.race([
-    deps.warm,
-    new Promise<void>((resolve) => setTimeout(resolve, deps.warmReadTimeoutMs).unref?.()),
-  ]);
   const stamp = deps.now();
   // Refresh the list first: it costs no quota, and a withdrawn model is then never asked. A
   // withdrawal is not recorded as `dead`, so a model that returns simply reappears.
   await runSingle(state, deps);
-  // A `dead` verdict is final ONLY once it has been earned by asking every
-  // channel. A verdict without that marker predates the sweep, so it gets one
-  // re-check: those are precisely the verdicts that may have been a wrong
-  // channel refused rather than a model that is gone — and a permanent verdict
-  // on a wrong channel is how a working model goes missing for good.
-  // The round's scope, decided by one pure function.
   const targets = planRound(state.models, state.probes, hidden);
   // The panel polls this while the round runs.
   state.probeRun = {

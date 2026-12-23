@@ -6,6 +6,7 @@ import {
   normalizeContext,
 } from "@earendil-works/pi-ai";
 import { debugLog } from "./zen-debug.js";
+import { ANONYMOUS_KEY, effectiveApiKey } from "./zen-identity.js";
 
 /**
  * OpenCode's compaction system prompt, byte-identical to the CLI's. The anonymous tier refuses
@@ -42,8 +43,7 @@ export function toTranscript<T>(context: T): T | TranscriptContext {
  * tools, or a keyed request.
  */
 export function swapCompactionPrompt<T>(context: T, apiKey: unknown): T {
-  const key = typeof apiKey === "string" && apiKey.trim() ? apiKey : "public";
-  if (key !== "public") return context;
+  if (effectiveApiKey(apiKey) !== ANONYMOUS_KEY) return context;
   if (!context || typeof context !== "object") return context;
   const sys = (context as { systemPrompt?: unknown }).systemPrompt;
   if (typeof sys === "string") {

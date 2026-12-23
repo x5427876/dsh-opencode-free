@@ -175,21 +175,13 @@ function mount(config) {
   return host
 }
 
-/**
- * The warm cache is read in the background (a container must answer
- * synchronously), so the first read after a mount can legitimately be empty.
- * Wait for the catalogue to hold a list instead of betting on a tick count.
- */
-async function catalogueReady() {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (plugin.freeModels().length > 0) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  assert.fail('the seeded cache was never adopted')
+/** The seeded cache is read when the plugin mounts. */
+function assertCatalogueReady() {
+  assert.ok(plugin.freeModels().length > 0, 'the seeded cache was adopted')
 }
 
 async function listedIds(host) {
-  await catalogueReady()
+  assertCatalogueReady()
   return (await host.registered[0][1].listModels(PROVIDER_ID)).map((m) => m.id)
 }
 
@@ -270,7 +262,7 @@ test('hidden model resolveModel fails, visible model resolves (no message assert
   const all = await catalogueIds()
   const victim = all[0]
   const adapter = mount({ hiddenModels: [victim] }).registered[0][1]
-  await catalogueReady()
+  assertCatalogueReady()
   await assert.rejects(adapter.resolveModel(PROVIDER_ID, victim))
   const visible = all.find((id) => id !== victim)
   const resolved = await adapter.resolveModel(PROVIDER_ID, visible)
@@ -301,7 +293,7 @@ test('a failed refresh leaves the cached list in place', async () => {
   // nothing. The ambient fetch answers 503 here.
   const host = mount({})
   try {
-    await catalogueReady()
+    assertCatalogueReady()
     const before = (await listedIds(host)).slice().sort()
     assert.deepEqual(before, ['big-pickle', 'deepseek-v4-flash-free'], 'the seeded list')
     const refreshed = await callRoute(host, REFRESH_ROUTE, 'POST')
@@ -429,7 +421,7 @@ test('derived catalogue: new free entries appear, paid and unreadable ones drop 
 test('the panel endpoint reports exactly what the picker offers', async () => {
   const host = mount({})
   try {
-    await catalogueReady()
+    assertCatalogueReady()
     const read = await callRoute(host, CATALOG_ROUTE, 'GET')
     assert.equal(read.status, 200)
     assert.deepEqual(read.body.visible.slice().sort(), (await listedIds(host)).slice().sort())

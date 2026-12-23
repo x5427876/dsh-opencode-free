@@ -1,7 +1,7 @@
 /** The catalogue file on disk: the last list, the probe verdicts and the last round. */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Api } from "@earendil-works/pi-ai";
@@ -107,27 +107,11 @@ export function cachePath(env: Record<string, string | undefined> = process.env)
 }
 
 /**
- * Any unreadable/foreign cache is simply "no cache" — never an error.
- *
- * Version 1 files (written before the list became the source) still carry the
- * verdicts and the last round's report, which are worth keeping across the
- * upgrade; their models dictionary and ETag belong to a source that no longer
- * exists and are dropped, so `fetchedAt` is 0 and the first read fetches.
- */
-export async function readCache(path: string): Promise<CatalogCacheRecord | null> {
-  try {
-    return parseCache(await readFile(path, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Read the cache; an unreadable or foreign file is no cache, never an error. Synchronous, so
  * the host's first model list is not empty while a good cache is on disk. A version 1 file
  * yields its verdicts and last report only: its models came from another source.
  */
-export function readCacheSync(path: string): CatalogCacheRecord | null {
+export function readCache(path: string): CatalogCacheRecord | null {
   try {
     return parseCache(readFileSync(path, "utf8"));
   } catch {

@@ -269,7 +269,7 @@ test('a warm cache is adopted on start without touching the network', async () =
     await writeCacheAtomic(path, { fetchedAt: 900_000, models: parseOfficialList(listBody()).free })
     const fetchImpl = scriptedFetch([])
     const catalog = catalogWith({ dir, fetchImpl, clock: { t: 1_000_000 }, ttlMs: 600_000 })
-    assert.equal(await waitFor(() => catalog.current().source === 'official'), true, 'the warm cache was adopted')
+    assert.equal(catalog.current().source, 'official', 'the warm cache was adopted')
     const state = catalog.current()
     assert.equal(state.updatedAt, 900_000, 'it keeps the time the list was actually fetched')
     assert.deepEqual(state.visible, DERIVED)
@@ -408,13 +408,10 @@ test('the snapshot names exactly the facts the panel renders', async () => {
   })
 })
 
-test('GUARD: a warm start landing after a sync cannot resurrect the older list', async () => {
+test('a sync replaces the older list adopted from the cache', async () => {
   await withTempDir(async (dir) => {
-    // The container must answer synchronously, so the warm start reads the
-    // cache in the background while the first refresh downloads. If the warm
-    // start then adopts, the OLDER list replaces the fresher one and the picker
-    // keeps offering a model upstream has withdrawn. The download below yields,
-    // which is exactly the window: the warm start lands second.
+    // The older cached list is adopted at start. A sync must replace it, in memory and on disk,
+    // or the picker keeps offering a model upstream has withdrawn.
     const path = join(dir, 'catalog.json')
     await writeCacheAtomic(path, { fetchedAt: 1, models: parseOfficialList(listBody()).free })
     let release
@@ -432,7 +429,7 @@ test('GUARD: a warm start landing after a sync cannot resurrect the older list',
     await tick()
     release()
     await syncing
-    assert.deepEqual(catalog.current().visible, ['big-pickle'], 'the sync won, not the warm start')
+    assert.deepEqual(catalog.current().visible, ['big-pickle'], 'the sync won')
     const onDisk = JSON.parse(await readFile(path, 'utf8'))
     assert.deepEqual(ids(onDisk.models), ['big-pickle'], 'and the file holds the newer list')
   })

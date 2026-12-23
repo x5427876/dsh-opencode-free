@@ -10,8 +10,9 @@ import {
   toHostArguments,
   toWireArguments,
 } from "./opencode-tools.js";
-import type { TranscriptMessage } from "./zen-compaction.js";
+import { type TranscriptMessage, swapCompactionPrompt, toTranscript } from "./zen-compaction.js";
 import { debugLog } from "./zen-debug.js";
+import { ANONYMOUS_KEY, effectiveApiKey } from "./zen-identity.js";
 
 /**
  * The anonymous gate requires `read` and `shell` declarations in the CLI's form. The host's own
@@ -153,10 +154,9 @@ export function applyAnonymousToolGate<T>(
   context: T,
   apiKey: unknown,
 ): { context: T } & CallRestoration {
-  const key = typeof apiKey === "string" && apiKey.trim() ? apiKey : "public";
   const msgs = (context as { messages?: unknown } | null)?.messages as TranscriptMessage[] | undefined;
   // Only the transcript reaches a pi-ai provider, so that is what the gate edits.
-  if (key !== "public" || !Array.isArray(msgs)) return { context };
+  if (effectiveApiKey(apiKey) !== ANONYMOUS_KEY || !Array.isArray(msgs)) return { context };
   const current = getCurrentTools(msgs as Parameters<typeof getCurrentTools>[0]);
   const has = (name: string) => current.some((t) => t.name === name);
   const hostShell = has("shell") ? undefined : HOST_SHELLS.find(has);
@@ -300,4 +300,10 @@ export function enforceAnonymousTools(payload: unknown): unknown {
     return responses ? { type: "function", ...tool } : { type: "function", function: tool };
   };
   return { ...body, tools: [...existing, ...missing.map(stub)] };
+}
+
+/** Everything a pi-ai context needs before it goes to Zen under the key in `options`. */
+export function admitContext<T>(context: T, options: unknown) {
+  const key = (options as { apiKey?: unknown } | undefined)?.apiKey;
+  return applyAnonymousToolGate(swapCompactionPrompt(toTranscript(context), key), key);
 }

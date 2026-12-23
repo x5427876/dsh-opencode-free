@@ -11,6 +11,7 @@ import {
   OPENCODE_USER_AGENT,
   type SessionGetter,
   ZEN_IDENTITY_HEADERS,
+  effectiveApiKey,
   sessionHeader,
   sessionIdentity,
 } from "./zen-identity.js";
@@ -30,12 +31,11 @@ export function compatRequestOptions<T extends StreamOptions>(
   const opencodeSession = sessionHeader(options?.sessionId ?? getSessionId() ?? fallbackSession);
   // Authorization is rebuilt from the effective key, so a stale incoming header cannot mismatch
   // it.
-  const rawKey = (options as { apiKey?: unknown } | undefined)?.apiKey;
-  const effectiveApiKey = typeof rawKey === "string" && rawKey.trim() ? rawKey : "public";
+  const apiKey = effectiveApiKey((options as { apiKey?: unknown } | undefined)?.apiKey);
   const incomingPayload = (options as { onPayload?: unknown } | undefined)?.onPayload;
   return {
     ...options,
-    apiKey: effectiveApiKey,
+    apiKey,
     // Compaction forces cacheRetention "none", for which pi-ai drops its session headers, and
     // Zen answers 403 without them. Setting the id here keeps them.
     sessionId: opencodeSession,
@@ -65,7 +65,7 @@ export function compatRequestOptions<T extends StreamOptions>(
     }) as T["onPayload"],
     headers: {
       ...headers,
-      Authorization: `Bearer ${effectiveApiKey}`,
+      Authorization: `Bearer ${apiKey}`,
       ...sessionIdentity(opencodeSession),
       "x-opencode-client": OPENCODE_CLIENT,
       "x-opencode-project": OPENCODE_PROJECT,

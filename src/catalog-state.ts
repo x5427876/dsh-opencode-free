@@ -93,10 +93,6 @@ export interface CatalogDeps {
   readonly hidden: CreateCatalogOptions["hidden"];
   readonly template: Model<Api>;
   readonly knownApis: ReadonlyMap<string, Api> | undefined;
-  /** Bounds how long a sync waits for the warm cache read to land. */
-  readonly warmReadTimeoutMs: number;
-  /** Resolves once the warm cache read has settled. */
-  readonly warm: Promise<void>;
 }
 
 /** Empty until a list is adopted; there is no offline list to show instead. */
@@ -186,14 +182,7 @@ export function adopt(
 }
 
 async function sync(state: CatalogState, deps: CatalogDeps): Promise<void> {
-  const { path, fetchImpl, request, warmReadTimeoutMs } = deps;
-  // Never fetch before the warm read settles: the answer below is adopted over
-  // whatever the warm start installed, so letting the two interleave either
-  // resurrects a removed model or drops the persisted probe history.
-  await Promise.race([
-    deps.warm,
-    new Promise<void>((resolve) => setTimeout(resolve, warmReadTimeoutMs).unref?.()),
-  ]);
+  const { path, fetchImpl, request } = deps;
   const result = await fetchOfficialList({ fetchImpl, request });
   if (result.kind === "failed") return; // failure preserves the current catalogue
   const stamp = deps.now();

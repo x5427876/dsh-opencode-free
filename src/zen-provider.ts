@@ -11,8 +11,7 @@ import {
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import type { Catalog } from "./catalog.js";
-import { applyAnonymousToolGate } from "./zen-admission.js";
-import { swapCompactionPrompt, toTranscript } from "./zen-compaction.js";
+import { admitContext } from "./zen-admission.js";
 import { debugLog, identitySummary, shapeSummary } from "./zen-debug.js";
 import { type TransportRecorder, createTransportRecorder } from "./zen-fetch.js";
 import { withGuidance } from "./zen-guidance.js";
@@ -164,14 +163,12 @@ export function zenProvider(
       });
     },
     stream(model, context, options) {
-      const key = (options as { apiKey?: unknown } | undefined)?.apiKey;
-      const gate = applyAnonymousToolGate(swapCompactionPrompt(toTranscript(context), key), key);
+      const gate = admitContext(context, options);
       const { processed, recorder } = requestOptions(model, options, gate.context);
       return withGuidance(provider.stream(model, gate.context, processed), gate, recorder);
     },
     streamSimple(model, context, options) {
-      const key = (options as { apiKey?: unknown } | undefined)?.apiKey;
-      const gate = applyAnonymousToolGate(swapCompactionPrompt(toTranscript(context), key), key);
+      const gate = admitContext(context, options);
       const { processed, recorder } = requestOptions(model, options, gate.context);
       return withGuidance(
         provider.streamSimple(model, gate.context, {
