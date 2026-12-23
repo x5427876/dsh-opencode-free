@@ -46,7 +46,7 @@ async function check(t, { followed = '2.4.2', baseline, latest = '2.4.3', free =
   t.after(() => rm(root, { recursive: true, force: true }))
   await mkdir(join(root, 'src'))
   await mkdir(join(root, 'docs'))
-  await writeFile(join(root, 'src', 'zen-provider.ts'), `export const OPENCODE_CLI_VERSION = "${followed}";\n`)
+  await writeFile(join(root, 'src', 'zen-identity.ts'), `export const OPENCODE_CLI_VERSION = "${followed}";\n`)
   if (baseline) await writeFile(join(root, 'docs', 'opencode-cli-baseline.json'), JSON.stringify(baseline))
 
   const release = join(root, 'release')
@@ -114,7 +114,7 @@ test('an unchanged request format reports same and changes no file', { skip }, a
   const result = await check(t, { baseline: await recordedBaseline(t) })
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, 'same 2.4.3')
-  assert.match(await result.read('src/zen-provider.ts'), /OPENCODE_CLI_VERSION = "2\.4\.2"/)
+  assert.match(await result.read('src/zen-identity.ts'), /OPENCODE_CLI_VERSION = "2\.4\.2"/)
   assert.equal(JSON.parse(await result.read('docs/opencode-cli-baseline.json')).cliVersion, '2.4.2')
 })
 
@@ -125,7 +125,7 @@ test('a changed tool reports changed, writes the capture with --out and leaves t
   assert.equal(result.stdout, 'changed 2.4.3\ntool read: description changed')
   assert.equal(JSON.parse(await result.read('capture.json')).tools[0].description, 'Read any file. Work in <workdir>.')
   assert.equal(JSON.parse(await result.read('docs/opencode-cli-baseline.json')).cliVersion, '2.4.2')
-  assert.match(await result.read('src/zen-provider.ts'), /"2\.4\.2"/)
+  assert.match(await result.read('src/zen-identity.ts'), /"2\.4\.2"/)
 })
 
 test('a baseline model gone from the free list is captured with another model and not compared', { skip }, async (t) => {

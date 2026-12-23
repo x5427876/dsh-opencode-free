@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
-import { cachePath, writeCacheAtomic } from '../src/catalog.ts'
-import { PROVIDER_ID } from '../src/zen-provider.ts'
+import { cachePath, writeCacheAtomic } from '../src/catalog-cache.ts'
+import { PROVIDER_ID } from '../src/zen-identity.ts'
 
 const plugin = await import('../src/index.ts')
 

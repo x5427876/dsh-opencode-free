@@ -24,54 +24,48 @@ import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve as resolvePath } from "node:path";
 import { Buffer } from "node:buffer";
-import { cachePath, createCatalog } from "./catalog.js";
-import type { Catalog, FetchLike, FetchLikeResponse } from "./catalog.js";
-import {
-  PROVIDER_ID,
-  ZEN_API_KEY_ENV,
-  builtinFreeModels,
-  builtinKnownApis,
-  catalogTemplate,
-  patchCompatDirectTransport,
-  patchGlobalFetchForZen,
-  patchNodeHttpForZen,
-  probeModel,
-  zenProvider,
-} from "./zen-provider.js";
-import type { ProbeStreamer } from "./zen-provider.js";
+import { createCatalog } from "./catalog.js";
+import { cachePath } from "./catalog-cache.js";
+import type { Catalog } from "./catalog.js";
+import type { FetchLike, FetchLikeResponse } from "./catalog-list.js";
+import { PROVIDER_ID, ZEN_API_KEY_ENV } from "./zen-identity.js";
+import { builtinFreeModels, builtinKnownApis, catalogTemplate } from "./zen-models.js";
+import { patchCompatDirectTransport, patchGlobalFetchForZen, patchNodeHttpForZen } from "./zen-patches.js";
+import { probeModel } from "./zen-probe.js";
+import { zenProvider } from "./zen-provider.js";
+import type { ProbeStreamer } from "./zen-probe.js";
 import { needsOpenCodeCiphers, zenHttpsFetch } from "./zen-tls.js";
 
+export { OPENCODE_SUMMARIZATION_PROMPT, swapCompactionPrompt } from "./zen-compaction.js";
+export {
+  ZEN_FAILURE_GUIDANCE,
+  ZEN_TRANSPORT_GUIDANCE,
+  classifyZenFailure,
+  isModelUnavailableFailure,
+} from "./zen-failures.js";
+export {
+  createTransportRecorder,
+  describeTransportCause,
+  isEncryptedContentError,
+  stripStaleReasoning,
+} from "./zen-fetch.js";
+export { mapTransportErrorToGuidance } from "./zen-guidance.js";
 export {
   BASE_URL,
   OPENCODE_CLIENT,
   OPENCODE_PROJECT,
-  OPENCODE_SUMMARIZATION_PROMPT,
   OPENCODE_USER_AGENT,
   PROVIDER_ID,
   STATIC_ZEN_HEADERS,
   ZEN_API_KEY_ENV,
-  ZEN_FAILURE_GUIDANCE,
-  ZEN_TRANSPORT_GUIDANCE,
-  builtinFreeModels,
-  builtinKnownApis,
-  catalogTemplate,
-  classifyZenFailure,
-  createTransportRecorder,
-  describeTransportCause,
-  fetchZenModelIds,
-  freeModels,
-  isEncryptedContentError,
-  isModelUnavailableFailure,
-  mapTransportErrorToGuidance,
-  probeModel,
   requestHeader,
   resolveZenApiKey,
   sessionHeader,
-  stripStaleReasoning,
-  swapCompactionPrompt,
-  zenProvider,
-} from "./zen-provider.js";
-export type { ProbeDeps, ProbeOutcome, ProbeStreamer } from "./zen-provider.js";
+} from "./zen-identity.js";
+export { builtinFreeModels, builtinKnownApis, catalogTemplate } from "./zen-models.js";
+export { probeModel } from "./zen-probe.js";
+export { fetchZenModelIds, freeModels, zenProvider } from "./zen-provider.js";
+export type { ProbeDeps, ProbeOutcome, ProbeStreamer } from "./zen-probe.js";
 
 export const name = "opencode-free";
 // `webServer` backs the two read/refresh routes the detail-page panel reads;

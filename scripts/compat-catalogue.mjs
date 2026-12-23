@@ -2,7 +2,7 @@
 // independent of the plugin's catalogue (ADR 0004, ADR 0005). The documentation
 // page is only a cross-check: disagreement is a warning, never a target.
 import { createHash } from 'node:crypto'
-import { OPENCODE_USER_AGENT } from '../lib/zen-provider.js'
+import { OPENCODE_USER_AGENT } from '../lib/zen-identity.js'
 
 export const OFFICIAL_MODELS = 'https://opencode.ai/inference/openai/v1/models'
 export const OFFICIAL_DOCS = 'https://opencode.ai/v2/docs/console/models/'
